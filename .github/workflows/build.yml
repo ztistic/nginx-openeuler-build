@@ -1,0 +1,171 @@
+name: Build nginx
+
+# Builds relocatable nginx packages inside the prebuilt toolchain images from
+# .github/workflows/image.yml. The resolved toolchain image digest is recorded in
+# BUILD_INFO.txt so every artifact is traceable to its exact build environment.
+
+on:
+  workflow_call:
+    inputs:
+      nginx_version:    { type: string, required: false, default: "1.30.9" }
+      openssl_version:  { type: string, required: false, default: "3.5.10" }
+      glibc_base:       { type: string, required: false, default: "all" }
+      profile:          { type: string, required: false, default: "standard" }
+      arch:             { type: string, required: false, default: "all" }
+      strip:            { type: boolean, required: false, default: true }
+      install_deps:     { type: boolean, required: false, default: false }
+      toolchain_owner:  { type: string, required: false, default: "" }
+      toolkit_ref:      { type: string, required: false, default: "main" }
+  workflow_dispatch:
+    inputs:
+      nginx_version:
+        description: nginx version
+        default: "1.30.9"
+      openssl_version:
+        description: OpenSSL version
+        default: "3.5.10"
+      glibc_base:
+        description: "glibc base: all (ready rows) | 2.28 | 2.34 | 2.38"
+        default: "all"
+      profile:
+        description: "module profile: minimal | standard | full"
+        default: "standard"
+      arch:
+        description: "architecture: all | arm64 | x86_64"
+        default: "all"
+      install_deps:
+        description: "install build deps inside the container (ignores the toolchain image; slow fallback)"
+        type: boolean
+        default: false
+      toolchain_owner:
+        description: "owner of the image (defaults to current repo owner; set when calling this workflow from another repository)"
+        default: ""
+      toolkit_ref:
+        description: "git ref of nginx-openeuler-build whose scripts/config to use"
+        default: "main"
+  schedule:
+    # Weekly Monday 02:17 UTC - periodic rebuild of the default versions.
+    # NOTE: does not auto-detect new upstream nginx/OpenSSL releases; bump the
+    # defaults or pass workflow_dispatch inputs when a new version lands.
+    - cron: "17 2 * * 1"
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: build-${{ github.ref }}-${{ inputs.nginx_version }}-${{ inputs.glibc_base }}
+  cancel-in-progress: false
+
+jobs:
+  matrix:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.resolve.outputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # In a reusable workflow, the default checkout is the CALLER repo. The
+          # scripts/config live in this project, so check out the toolkit repo.
+          repository: ${{ inputs.toolchain_owner || github.repository_owner }}/nginx-openeuler-build
+          ref: ${{ inputs.toolkit_ref || 'main' }}
+      - id: expand
+        name: Expand matrix from config/bases.tsv
+        run: |
+          python3 scripts/matrix.py --kind nginx \
+            --glibc "${{ inputs.glibc_base || 'all' }}" \
+            --arch "${{ inputs.arch || 'all' }}" \
+            --owner "${{ inputs.toolchain_owner || github.repository_owner }}" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      - id: resolve
+        name: Pin toolchain image digests
+        env:
+          INCLUDE: ${{ steps.expand.outputs.include }}
+          INSTALL_DEPS: ${{ inputs.install_deps && '1' || '0' }}
+        run: |
+          python3 - "$INCLUDE" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, subprocess, sys
+          items = json.loads(sys.argv[1])
+          if os.environ.get("INSTALL_DEPS") == "1":
+              print("include=" + json.dumps(items, separators=(",", ":")))
+              raise SystemExit(0)
+          for it in items:
+              img = it["toolchain_image"]
+              r = subprocess.run(["docker", "buildx", "imagetools", "inspect", img,
+                                  "--format", "{{json .Manifest}}"],
+                                 capture_output=True, text=True)
+              if r.returncode == 0:
+                  it["toolchain_image"] = img + "@" + json.loads(r.stdout)["digest"]
+                  it["toolchain_ref"] = img
+                  print(f"pinned {img} -> {it['toolchain_image'].split(chr(64))[-1]}", file=sys.stderr)
+              else:
+                  print(f"::warning::could not resolve digest for {img}; using tag", file=sys.stderr)
+          print("include=" + json.dumps(items, separators=(",", ":")))
+          PY
+
+  build:
+    name: nginx ${{ matrix.glibc }} ${{ matrix.arch }}
+    needs: matrix
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
+    # The toolchain image is pulled by name; it is public on GHCR so no
+    # credentials are needed. With install_deps=true we fall back to the stock
+    # base image and let build.sh install the toolchain itself.
+    container:
+      image: ${{ inputs.install_deps && matrix.base_image || matrix.toolchain_image }}
+      options: --user root
+    steps:
+      - name: Ensure git
+        # Needed only on the install_deps / fork fallback, where the container is
+        # the stock openEuler base image without git preinstalled.
+        run: |
+          command -v git >/dev/null 2>&1 && exit 0
+          if command -v dnf >/dev/null 2>&1; then dnf install -y git >/dev/null; else yum install -y git >/dev/null; fi
+      - uses: actions/checkout@v4
+        with:
+          # In a reusable workflow, the default checkout is the CALLER repo. The
+          # scripts/config live in this project, so check out the toolkit repo.
+          repository: ${{ inputs.toolchain_owner || github.repository_owner }}/nginx-openeuler-build
+          ref: ${{ inputs.toolkit_ref || 'main' }}
+
+      - name: Build
+        env:
+          NGINX_VERSION:   ${{ inputs.nginx_version || '1.30.9' }}
+          OPENSSL_VERSION: ${{ inputs.openssl_version || '3.5.10' }}
+          GLIBC_BASE:      ${{ matrix.glibc }}
+          PROFILE:         ${{ inputs.profile || 'standard' }}
+          STRIP:           ${{ inputs.strip }}
+          INSTALL_DEPS:    ${{ inputs.install_deps && '1' || '0' }}
+          TOOLCHAIN_IMAGE: ${{ matrix.toolchain_image }}
+          SRC_REPO:        ${{ github.workspace }}
+          WORK_DIR:        /build
+          OUTPUT_DIR:      ${{ github.workspace }}/out
+          BUILD_BASE_NAME: ${{ matrix.toolchain_image }}
+        run: bash scripts/build.sh
+
+      - name: Runtime smoke test
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/smoke && cd /tmp/smoke
+          tar xzf "${{ github.workspace }}"/out/*.tar.gz
+          PKG_DIR="$(ls -d */ | head -n1)"
+          bash "${{ github.workspace }}/scripts/verify.sh" runtime "${PKG_DIR%/}" 18080
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nginx-${{ inputs.nginx_version || '1.30.9' }}-glibc${{ matrix.glibc }}-${{ matrix.arch }}
+          path: |
+            out/*.tar.gz
+            out/*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30

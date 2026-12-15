@@ -1,0 +1,123 @@
+name: Build toolchain images
+
+on:
+  workflow_call:
+    inputs:
+      glibc_base: { type: string, required: false, default: "all" }
+      arch:       { type: string, required: false, default: "all" }
+  workflow_dispatch:
+    inputs:
+      glibc_base:
+        description: "glibc base: all (ready rows) | 2.28 | 2.34 | 2.38"
+        default: "all"
+      arch:
+        description: "architecture: all | arm64 | x86_64"
+        default: "all"
+  push:
+    # Base images only change when the toolchain definition or its base moves.
+    branches: [main]
+    paths:
+      - docker/Dockerfile.toolchain
+      - config/bases.tsv
+      - scripts/matrix.py
+      - .github/workflows/image.yml
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: toolchain-${{ github.ref }}-${{ inputs.glibc_base || '' }}-${{ inputs.arch || '' }}
+  cancel-in-progress: false
+
+jobs:
+  matrix:
+    name: Plan toolchain matrix
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.expand.outputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: expand
+        name: Expand matrix from config/bases.tsv
+        run: |
+          python3 scripts/matrix.py --kind image \
+            --glibc "${{ inputs.glibc_base || 'all' }}" \
+            --arch "${{ inputs.arch || 'all' }}" \
+            --owner "${{ github.repository_owner }}" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.tag }}
+    needs: matrix
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Resolve base image digest
+        id: base
+        run: |
+          set -euo pipefail
+          digest="$(docker buildx imagetools inspect "${{ matrix.base_image }}" --format '{{json .Manifest}}' | python3 -c "import json,sys; print(json.load(sys.stdin)['digest'])" 2>/dev/null || true)"
+          if [ -z "$digest" ]; then
+            echo "note: could not read manifest digest, continuing with tag reference"
+            echo "ref=${{ matrix.base_image }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${{ matrix.base_image }}@${digest}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "base image ref: $(grep -o 'ref=.*' "$GITHUB_OUTPUT" | tail -n1)"
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.tag }}
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.toolchain
+          # No "platforms": the matrix runner is already the target arch, so this
+          # builds natively (no QEMU) and the image manifest records the real arch.
+          push: true
+          tags: ${{ matrix.toolchain_image }}
+          build-args: |
+            BASE_IMAGE=${{ steps.base.outputs.ref }}
+            GLIBC_BASE=${{ matrix.glibc }}
+            OE_RELEASE=${{ matrix.release }}
+            TARGETARCH=${{ matrix.arch }}
+            SOURCE_URL=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.tag }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.tag }}
+
+      - name: Smoke test the toolchain image
+        run: |
+          set -euo pipefail
+          docker run --rm "${{ matrix.toolchain_image }}" bash -ec '
+            gcc --version | head -n1
+            ldd --version | head -n1
+            test -f /usr/lib64/libpcre2-8.a
+            test -f /usr/lib64/libz.a
+            test -f /lib64/libcrypt.a
+            test -f /usr/lib64/libc.a
+            command -v git make perl objdump file
+            echo "toolchain ok"
+          '
+
+      - name: Record image digest
+        run: |
+          echo "### ${{ matrix.tag }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "```" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ matrix.toolchain_image }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "digest: ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "```" >> "$GITHUB_STEP_SUMMARY"

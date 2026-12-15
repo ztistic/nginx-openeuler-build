@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Expand config/bases.tsv into a GitHub Actions matrix.
+
+Kept as a small, locally testable script instead of inline workflow bash so the
+matrix rules stay in one place and can be exercised without touching CI.
+"""
+import argparse
+import json
+import pathlib
+import sys
+
+IMAGE_REPO = "openeuler-nginx-build-env"
+RUNNERS = {"arm64": "ubuntu-24.04-arm", "x86_64": "ubuntu-24.04"}
+ARCHES = list(RUNNERS)
+DEFAULT_CONFIG = pathlib.Path(__file__).resolve().parent.parent / "config" / "bases.tsv"
+
+
+def load_rows(path):
+    rows = []
+    for lineno, raw in enumerate(pathlib.Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in raw.split("\t")]
+        if len(parts) != 4:
+            sys.exit(f"{path}:{lineno}: expected 4 tab-separated columns")
+        glibc, release, base_image, status = parts
+        if status not in ("ready", "planned"):
+            sys.exit(f"{path}:{lineno}: unknown status {status!r}")
+        rows.append({"glibc": glibc, "release": release, "base_image": base_image, "status": status})
+    return rows
+
+
+def expand(rows, glibc, arch, owner):
+    if glibc == "all":
+        selected = [r for r in rows if r["status"] == "ready"]
+    else:
+        selected = [r for r in rows if r["glibc"] == glibc]
+    if not selected:
+        known = ", ".join(r["glibc"] for r in rows)
+        sys.exit(f"unknown glibc base {glibc!r} (known: {known})")
+
+    archs = ARCHES if arch == "all" else [arch]
+    for a in archs:
+        if a not in RUNNERS:
+            sys.exit(f"unknown arch {a!r} (known: {ARCHES})")
+
+    owner = owner.lower()
+    out = []
+    for r in selected:
+        for a in archs:
+            tag = f"{r['release']}-glibc{r['glibc']}-{a}"
+            out.append({
+                "glibc": r["glibc"],
+                "release": r["release"],
+                "base_image": r["base_image"],
+                "arch": a,
+                "runner": RUNNERS[a],
+                "tag": tag,
+                "toolchain_image": f"ghcr.io/{owner}/{IMAGE_REPO}:{tag}",
+            })
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--kind", choices=("image", "nginx"), required=True)
+    ap.add_argument("--glibc", default="all")
+    ap.add_argument("--arch", default="all")
+    ap.add_argument("--owner", required=True)
+    ap.add_argument("--config", default=str(DEFAULT_CONFIG))
+    args = ap.parse_args()
+
+    rows = load_rows(args.config)
+    matrix = expand(rows, args.glibc, args.arch, args.owner)
+    if args.kind == "nginx":
+        for item in matrix:
+            item.pop("tag")
+    print("include=" + json.dumps(matrix, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      nginx_version:
+        description: nginx version to publish
+        required: true
+        default: "1.30.9"
+      openssl_version:
+        description: OpenSSL version
+        required: true
+        default: "3.5.10"
+      profile:
+        description: module profile
+        default: "standard"
+
+permissions:
+  contents: write
+  packages: read
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      nginx_version:   ${{ inputs.nginx_version }}
+      openssl_version: ${{ inputs.openssl_version }}
+      profile:         ${{ inputs.profile }}
+      glibc_base:      all
+      arch:            all
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Collect checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          ls -l
+          cat ./*.sha256 > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          rm -f ./*.sha256
+          echo "SHA256SUMS:"
+          cat SHA256SUMS
+
+      - name: Attest provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.tar.gz
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NGINX_VERSION: ${{ inputs.nginx_version }}
+          OPENSSL_VERSION: ${{ inputs.openssl_version }}
+        run: |
+          set -euo pipefail
+          tag="nginx-${NGINX_VERSION}-openssl-${OPENSSL_VERSION}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --title "nginx ${NGINX_VERSION} + OpenSSL ${OPENSSL_VERSION} (portable, openEuler)" --notes "Unofficial portable nginx ${NGINX_VERSION} with embedded OpenSSL ${OPENSSL_VERSION}, glibc-dynamic. Extract anywhere and run without root."
+          fi

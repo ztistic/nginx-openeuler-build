@@ -1,0 +1,21 @@
+# base matrix - single source of truth for image.yml and build.yml
+#
+# Columns are TAB separated:
+#   glibc_base  oe_release  base_image  status
+#
+# status:
+#   ready   - included when the filter is "all"
+#   planned - never included in "all"; select it explicitly once validated
+#
+# "oe_release" + glibc_base + arch make up the toolchain image tag:
+#   <oe_release>-glibc<glibc_base>-<arch>
+#
+# oe_release is the short LTS line used in the published tag (e.g. 22.03-lts).
+# base_image still pins a concrete SP build so the toolchain gets its updates;
+# the exact base image digest is recorded by image.yml.
+#
+# openEuler 20.03 LTS SP4 uses gcc 7.3.0. Whether that can build modern nginx is
+# still an open experiment, so the 2.28 row stays "planned" for now.
+2.34	22.03-lts	openeuler/openeuler:22.03-lts-sp4	ready
+2.38	24.03-lts	openeuler/openeuler:24.03-lts-sp4	ready
+2.28	20.03-lts	openeuler/openeuler:20.03-lts-sp4	planned

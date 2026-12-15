@@ -1,0 +1,7 @@
+out/
+build/
+*.tar.gz
+*.sha256
+*.log
+.idea/
+.vim/

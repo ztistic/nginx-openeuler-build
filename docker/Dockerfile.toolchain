@@ -1,0 +1,40 @@
+# Build toolchain for relocatable nginx packages.
+# One image per (openEuler release, architecture). The base image fixes the
+# glibc symbol floor of every nginx binary built inside it.
+ARG BASE_IMAGE=openeuler/openeuler:24.03-lts-sp4
+FROM ${BASE_IMAGE}
+
+ARG GLIBC_BASE
+ARG OE_RELEASE
+ARG TARGETARCH
+ARG BASE_IMAGE=openeuler/openeuler:24.03-lts-sp4
+ARG SOURCE_URL=""
+
+# Everything the nginx build needs. Static archives come from the *-devel
+# packages on openEuler; there are no separate *-static packages to install.
+RUN set -eux; \
+    dnf install -y --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
+      --setopt=max_parallel_downloads=10 \
+      --disablerepo='*debuginfo*' --disablerepo='*source*' \
+      gcc make binutils file tar gzip curl ca-certificates gnupg2 git \
+      perl perl-IPC-Cmd findutils diffutils which procps-ng \
+      pcre2-devel zlib-devel glibc-devel libxcrypt-devel; \
+    dnf clean all; \
+    rm -rf /var/cache/dnf /var/cache/yum
+
+# Fail the image build itself if a static archive ever moves out of a -devel package.
+RUN set -eux; \
+    for lib in /usr/lib64/libpcre2-8.a /usr/lib64/libz.a /lib64/libcrypt.a /usr/lib64/libc.a; do \
+      test -f "$lib"; \
+    done; \
+    command -v gcc; command -v make; command -v perl; command -v git; command -v objdump
+
+LABEL org.opencontainers.image.title="openeuler-nginx-build-env" \
+      org.opencontainers.image.description="openEuler build toolchain for relocatable nginx packages (glibc dynamic, bundled OpenSSL)" \
+      org.opencontainers.image.source="${SOURCE_URL}" \
+      nginx.build.base_image="${BASE_IMAGE}" \
+      nginx.build.oe_release="${OE_RELEASE}" \
+      nginx.build.glibc_base="${GLIBC_BASE}" \
+      nginx.build.arch="${TARGETARCH}"
+
+WORKDIR /build

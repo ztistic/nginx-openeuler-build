@@ -103,12 +103,37 @@ case "$cmd" in
     stop_nginx
     trap - EXIT
 
-    if [ -n "$MASTER_PID" ]; then
-      for _ in $(seq 1 25); do
-        kill -0 "$MASTER_PID" 2>/dev/null || break
-        sleep 0.2
-      done
-      kill -0 "$MASTER_PID" 2>/dev/null && die "nginx (pid $MASTER_PID) did not stop"
+    # Wait for shutdown. Two independent signals are accepted: the pid file is
+    # removed, or the process is gone / is a zombie (a container PID 1 may not
+    # reap the master, and kill -0 still succeeds for zombies).
+    is_alive() {
+      local state
+      state="$(ps -o stat= -p "$1" 2>/dev/null | tr -d "[:space:]")" || return 1
+      [ -n "$state" ] || return 1
+      case "$state" in
+        Z*) return 1 ;;
+        *) return 0 ;;
+      esac
+    }
+
+    STOPPED=0
+    for _ in $(seq 1 50); do
+      if [ ! -f "$DIR/logs/nginx.pid" ]; then
+        STOPPED=1
+        break
+      fi
+      if [ -n "$MASTER_PID" ] && ! is_alive "$MASTER_PID"; then
+        STOPPED=1
+        break
+      fi
+      sleep 0.2
+    done
+
+    if [ "$STOPPED" != "1" ]; then
+      if [ -n "$MASTER_PID" ]; then
+        ps -o pid=,ppid=,stat=,cmd= -p "$MASTER_PID" 2>/dev/null || true
+      fi
+      die "nginx did not stop (pid file still present)"
     fi
 
     log "runtime checks passed"

@@ -67,15 +67,21 @@ case "$cmd" in
     NGX="$DIR/sbin/nginx"
     [ -x "$NGX" ] || die "nginx not executable: $NGX"
 
-    stop_nginx() { "$NGX" -p "$DIR/" -c conf/nginx.conf -s quit >/dev/null 2>&1 || true; }
+    # Use a copy of the bundled default config with the listen port replaced,
+    # so the smoke test does not depend on port 8080 being free.
+    SMOKE_CONF="conf/nginx.smoke.conf"
+    sed "s/listen[[:space:]]*8080;/listen 127.0.0.1:${PORT};/" "$DIR/conf/nginx.conf" > "$DIR/$SMOKE_CONF"
+    grep -q "listen 127.0.0.1:${PORT};" "$DIR/$SMOKE_CONF" || die "failed to set smoke test listen port"
+
+    stop_nginx() { "$NGX" -p "$DIR/" -c "$SMOKE_CONF" -s quit >/dev/null 2>&1 || true; }
     cleanup() { stop_nginx; }
     trap cleanup EXIT
 
     log "nginx -t"
-    "$NGX" -p "$DIR/" -c conf/nginx.conf -t || die "configuration test failed"
+    "$NGX" -p "$DIR/" -c "$SMOKE_CONF" -t || die "configuration test failed"
 
     log "start on 127.0.0.1:${PORT}"
-    "$NGX" -p "$DIR/" -c conf/nginx.conf || die "failed to start nginx"
+    "$NGX" -p "$DIR/" -c "$SMOKE_CONF" || die "failed to start nginx"
 
     MASTER_PID=""
     for _ in $(seq 1 25); do

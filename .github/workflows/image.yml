@@ -117,7 +117,7 @@ jobs:
       - name: Record image digest
         run: |
           echo "### ${{ matrix.tag }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "```" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```' >> "$GITHUB_STEP_SUMMARY"
           echo "${{ matrix.toolchain_image }}" >> "$GITHUB_STEP_SUMMARY"
           echo "digest: ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "```" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```' >> "$GITHUB_STEP_SUMMARY"

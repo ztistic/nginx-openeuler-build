@@ -66,13 +66,19 @@ fetch() {
 NGINX_TAR="nginx-${NGINX_VERSION}.tar.gz"
 OPENSSL_TAR="openssl-${OPENSSL_VERSION}.tar.gz"
 
+# nginx releases are signed by the maintainer on duty, so import every key
+# published on https://nginx.org/en/pgp_keys.html plus the package signing key.
+NGINX_KEYS=(arut.key pluknet.key sb.key thresh.key sai.key nginx_signing.key)
+
 fetch "https://nginx.org/download/${NGINX_TAR}" "$NGINX_TAR"
 fetch "https://nginx.org/download/${NGINX_TAR}.asc" "${NGINX_TAR}.asc"
-fetch "https://nginx.org/keys/nginx_signing.key" nginx_signing.key
+for key in "${NGINX_KEYS[@]}"; do
+  fetch "https://nginx.org/keys/${key}" "$key"
+done
 
 log "verifying nginx signature"
-gpg --quiet --batch --import nginx_signing.key 2>/dev/null || die "cannot import nginx signing key"
-gpg --quiet --batch --verify "${NGINX_TAR}.asc" "$NGINX_TAR" 2>/dev/null || die "nginx signature verification failed"
+gpg --batch --import "${NGINX_KEYS[@]}" || die "cannot import nginx signing keys"
+gpg --batch --verify "${NGINX_TAR}.asc" "$NGINX_TAR" || die "nginx signature verification failed"
 
 fetch "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/${OPENSSL_TAR}" "$OPENSSL_TAR"
 fetch "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/${OPENSSL_TAR}.sha256" "${OPENSSL_TAR}.sha256"

@@ -1,4 +1,5 @@
 name: CI
+run-name: "CI: smoke build, glibc=2.38 arm64, event=${{ github.event_name }}"
 
 on:
   pull_request:
@@ -71,9 +72,10 @@ jobs:
       - name: Runtime smoke test
         run: |
           set -euo pipefail
+          REPO="$PWD"
           mkdir -p /tmp/smoke && cd /tmp/smoke
-          tar xzf "${{ github.workspace }}"/out/*.tar.gz
-          bash "${{ github.workspace }}/scripts/verify.sh" runtime "$(ls -d */ | head -n1 | sed "s:/$::")" 18080
+          tar xzf "$REPO"/out/*.tar.gz
+          bash "$REPO/scripts/verify.sh" runtime "$(ls -d */ | head -n1 | sed "s:/$::")" 18080
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

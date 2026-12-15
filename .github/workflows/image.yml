@@ -1,4 +1,5 @@
 name: Build toolchain images
+run-name: "Build toolchain images: glibc_base=${{ inputs.glibc_base || 'all' }} arch=${{ inputs.arch || 'all' }} event=${{ github.event_name }}"
 
 on:
   workflow_call:

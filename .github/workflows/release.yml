@@ -1,4 +1,5 @@
 name: Release
+run-name: "Release: nginx=${{ inputs.nginx_version }} openssl=${{ inputs.openssl_version }} profile=${{ inputs.profile }}"
 
 on:
   workflow_dispatch:

@@ -9,7 +9,7 @@
 1. **工具链镜像**：以 openEuler 官方镜像为基础预装编译依赖，发布为 `openeuler-nginx-build-env` 到 GHCR；
 2. **nginx 构建**：`arm64` 使用 `ubuntu-24.04-arm`、`x86_64` 使用 `ubuntu-24.04` 的 GitHub 托管 runner，在对应的工具链镜像中编译并打包。
 
-产物解压后可由普通用户权限运行，运行时的日志、临时文件等均位于解压目录内。
+产物解压后可由普通用户权限运行。
 
 ## 产物特点
 
@@ -18,9 +18,9 @@
 | 链接方式 | glibc 动态链接，其余依赖静态链接 |
 | OpenSSL | 从源码编译并静态嵌入二进制 |
 | pcre2 / zlib / libcrypt | 静态链接 |
-| 包形态 | 一个 tar.gz；运行时路径以前缀 `-p` 为基准 |
+| 包形态 | 一个 tar.gz 压缩包 |
 | 权限要求 | 无需 root |
-| 默认端口 | 8080（配置中包含一段注释状态的 8443 TLS 示例） |
+| 默认配置 | 8080 端口（包含注释状态的 8443 TLS 示例） |
 
 glibc 采用动态链接，产物依赖目标系统的 glibc 版本，存在对应的 **glibc 符号版本下限**；OpenSSL、pcre2、zlib、libcrypt 均静态链接进二进制。
 
@@ -49,7 +49,7 @@ nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64.tar.gz
 ```
 nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64/
 ├── sbin/nginx                 # 可执行文件
-├── conf/nginx.conf            # 默认配置（8080 端口，相对路径）
+├── conf/nginx.conf            # 默认配置（8080 端口）
 ├── conf/mime.types 等         # nginx 配置片段
 ├── html/                      # 默认首页 / 50x 页面
 ├── logs/  temp/  ssl/         # 日志、临时目录、证书目录
@@ -70,7 +70,6 @@ curl http://127.0.0.1:8080/                        # 检查 HTTP 响应
 ./sbin/nginx -p "$PWD/" -c conf/nginx.conf -s quit # 停止
 ```
 
-通过 `-p "$PWD/"` 指定前缀后，配置中的 `logs/`、`temp/`、`html/`、`ssl/` 等相对路径都位于解压目录下。
 
 ## 工具链镜像
 

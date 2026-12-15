@@ -41,7 +41,7 @@ case "$cmd" in
 
     for lib in $NEEDED; do
       case "$lib" in
-        libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|libresolv.so.2) ;;
+        libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|libresolv.so.2|ld-linux-aarch64.so.1|ld-linux-x86-64.so.2) ;;
         *) die "unexpected dynamic dependency: $lib (only glibc libraries are allowed)" ;;
       esac
     done

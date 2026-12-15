@@ -1,4 +1,5 @@
 name: Build nginx
+run-name: "Build nginx: nginx=${{ inputs.nginx_version || '1.30.9' }} openssl=${{ inputs.openssl_version || '3.5.10' }} glibc_base=${{ inputs.glibc_base || 'all' }} arch=${{ inputs.arch || 'all' }} profile=${{ inputs.profile || 'standard' }}"
 
 # Builds relocatable nginx packages inside the prebuilt toolchain images from
 # .github/workflows/image.yml. The resolved toolchain image digest is recorded in
@@ -155,10 +156,11 @@ jobs:
       - name: Runtime smoke test
         run: |
           set -euo pipefail
+          REPO="$PWD"
           mkdir -p /tmp/smoke && cd /tmp/smoke
-          tar xzf "${{ github.workspace }}"/out/*.tar.gz
+          tar xzf "$REPO"/out/*.tar.gz
           PKG_DIR="$(ls -d */ | head -n1)"
-          bash "${{ github.workspace }}/scripts/verify.sh" runtime "${PKG_DIR%/}" 18080
+          bash "$REPO/scripts/verify.sh" runtime "${PKG_DIR%/}" 18080
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

@@ -1,5 +1,5 @@
 name: CI
-run-name: "CI: smoke build, glibc=2.38 arm64, event=${{ github.event_name }}"
+run-name: "CI: smoke build, glibc=2.38 arm64 profile=full, event=${{ github.event_name }}"
 
 on:
   pull_request:
@@ -33,7 +33,7 @@ jobs:
           cat "$GITHUB_OUTPUT"
 
   smoke:
-    name: Smoke build (openEuler 24.03 SP4, arm64, glibc 2.38)
+    name: Smoke build (openEuler 24.03 SP4, arm64, glibc 2.38, full profile)
     needs: matrix
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -54,7 +54,7 @@ jobs:
           NGINX_VERSION:   "1.30.9"
           OPENSSL_VERSION: "3.5.10"
           GLIBC_BASE:      ${{ matrix.glibc }}
-          PROFILE:         "standard"
+          PROFILE:         "full"
           TOOLCHAIN_IMAGE: ${{ matrix.toolchain_image }}
           SRC_REPO:        ${{ github.workspace }}
           WORK_DIR:        /build

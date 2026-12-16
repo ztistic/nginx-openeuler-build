@@ -109,17 +109,6 @@ case "$PROFILE" in
   *) die "unknown PROFILE: $PROFILE (minimal|standard|full)" ;;
 esac
 
-# http/3 needs an OpenSSL >= 1.1.1 at build time.
-case " ${MODULES[*]} " in
-  *" --with-http_v3_module "*)
-    V3_MAJOR="${OPENSSL_VERSION%%.*}"
-    V3_MINOR="$(printf "%s" "$OPENSSL_VERSION" | cut -d. -f2)"
-    if [ "$V3_MAJOR" -lt 1 ] || { [ "$V3_MAJOR" -eq 1 ] && [ "$V3_MINOR" -lt 1 ]; }; then
-      die "profile full needs OpenSSL >= 1.1.1 for --with-http_v3_module (got ${OPENSSL_VERSION})"
-    fi
-    ;;
-esac
-
 # ---------------------------------------------------------------- build
 cd "$WORK_DIR/nginx-${NGINX_VERSION}"
 log "configure"

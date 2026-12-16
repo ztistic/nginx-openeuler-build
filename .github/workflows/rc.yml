@@ -1,0 +1,126 @@
+name: RC build
+run-name: "RC build: nginx=${{ inputs.nginx_version || 'auto' }} openssl=${{ inputs.openssl_version || 'auto' }} force=${{ inputs.force || false }}"
+
+# Daily check of the upstream versions, followed by a build and a prerelease
+# only when the version pair has no RC yet. The stable release flow stays
+# manual: this workflow never publishes a normal (non-prerelease) release.
+
+on:
+  schedule:
+    # 03:23 UTC daily. Offset from the hour on purpose: scheduled runs queued
+    # exactly on the hour are frequently delayed by GitHub.
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "build and publish even if the RC already exists"
+        type: boolean
+        default: false
+      nginx_version:
+        description: "override the detected nginx stable version (optional)"
+        default: ""
+      openssl_version:
+        description: "override the detected OpenSSL LTS version (optional)"
+        default: ""
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: rc-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Detect upstream versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      should_build:    ${{ steps.detect.outputs.should_build }}
+      nginx_version:   ${{ steps.detect.outputs.nginx_version }}
+      openssl_version: ${{ steps.detect.outputs.openssl_version }}
+      rc_tag:          ${{ steps.detect.outputs.rc_tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Detect versions
+        id: detect
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ inputs.force && '1' || '0' }}
+          NGINX_OVERRIDE: ${{ inputs.nginx_version }}
+          OPENSSL_OVERRIDE: ${{ inputs.openssl_version }}
+        run: |
+          # pipefail matters: without it the pipeline exit status is tee's, so a
+          # failed detection would be reported as success and the build skipped.
+          set -euo pipefail
+          python3 scripts/detect_upstream.py | tee "$GITHUB_OUTPUT"
+
+      - name: Summary
+        run: |
+          {
+            echo "### RC check"
+            echo
+            echo "| item | value |"
+            echo "| --- | --- |"
+            echo "| nginx | ${{ steps.detect.outputs.nginx_version }} |"
+            echo "| OpenSSL | ${{ steps.detect.outputs.openssl_version }} |"
+            echo "| rc tag | ${{ steps.detect.outputs.rc_tag }} |"
+            echo "| build | ${{ steps.detect.outputs.should_build }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build RC
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      nginx_version:   ${{ needs.check.outputs.nginx_version }}
+      openssl_version: ${{ needs.check.outputs.openssl_version }}
+      glibc_base:      all
+      arch:            all
+      profile:         standard
+      strip:           true
+
+  publish:
+    name: Publish RC prerelease
+    needs: [check, build]
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Collect checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          ls -l
+          cat ./*.sha256 > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          rm -f ./*.sha256
+          echo "SHA256SUMS:"
+          cat SHA256SUMS
+
+      - name: Create prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.rc_tag }}
+          NGINX_VERSION: ${{ needs.check.outputs.nginx_version }}
+          OPENSSL_VERSION: ${{ needs.check.outputs.openssl_version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --prerelease \
+              --title "RC nginx ${NGINX_VERSION} + OpenSSL ${OPENSSL_VERSION}" \
+              --notes "Pre-release build of nginx ${NGINX_VERSION} with embedded OpenSSL ${OPENSSL_VERSION}, glibc-dynamic. Not a stable release."
+          fi

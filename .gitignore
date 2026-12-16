@@ -3,5 +3,6 @@ build/
 *.tar.gz
 *.sha256
 *.log
+__pycache__/
 .idea/
 .vim/

@@ -53,10 +53,12 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - `scripts/matrix.py`：从 `bases.tsv` 展开 GitHub Actions 矩阵；
 - `scripts/build.sh`：下载、校验、编译、验证、打包；
 - `scripts/verify.sh`：二进制静态断言与运行时冒烟测试；
+- `scripts/detect_upstream.py`：检测 nginx Stable 与 OpenSSL LTS 版本，判断是否需要构建；
 - `docker/Dockerfile.toolchain`：工具链镜像定义；
 - `.github/workflows/image.yml`：工具链镜像构建与推送；
-- `.github/workflows/build.yml`：nginx 构建（可被 `release.yml` 调用，也可被外部仓库 `uses:` 复用）；
+- `.github/workflows/build.yml`：nginx 构建（可被 `release.yml` / `rc.yml` 调用）；
 - `.github/workflows/ci.yml`：PR / push 冒烟构建；
+- `.github/workflows/rc.yml`：每日检测上游版本，构建并发布预发布版本；
 - `.github/workflows/release.yml`：汇总产物并发布 Release（含 `SHA256SUMS` 与 SLSA 溯源）。
 
 不要在工作流中重复硬编码镜像映射，应通过 `matrix.py` 读取 `bases.tsv`。

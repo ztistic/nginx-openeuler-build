@@ -156,9 +156,20 @@ docker build -f docker/Dockerfile.toolchain \
 3. **运行时冒烟测试**（[verify.sh](scripts/verify.sh)）：在临时目录解压后执行 `nginx -t`，启动进程，`curl` 检查响应，随后停止并检查进程是否退出。
 4. **构建信息与许可**：`BUILD_INFO.txt` 记录 nginx/OpenSSL 版本、glibc 基线、工具链镜像 digest、gcc/binutils/glibc 版本及 `nginx -V` 输出。包内包含本仓库 MIT 许可证、nginx 的 `LICENSE` 和 OpenSSL 的 `LICENSE.txt`。Release 中包含 `SHA256SUMS` 和 SLSA 构建溯源证明。
 
-## 定时构建
+## 上游版本检测与 RC 构建
 
-`build.yml` 每周一定时运行，使用当前默认版本（nginx 1.30.9 / OpenSSL 3.5.10）重新构建。上游发布新版本或修复后，可通过 `workflow_dispatch` 传入新的 `nginx_version` / `openssl_version`，或更新默认值。
+`rc.yml` 每天 03:23 UTC 检查上游版本，检测到新组合时构建并发布预发布版本（prerelease）。
+
+| 来源 | 取用规则 |
+| --- | --- |
+| nginx | <https://nginx.org/en/download.html> 中标注 `Stable version` 的版本 |
+| OpenSSL | <https://openssl-library.org/source/> 发布表中标注 `[LTS]` 的行 |
+
+两个页面解析失败时工作流直接失败，不会以空版本继续构建。
+
+RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease 形式发布，附带 `SHA256SUMS`。已存在同名 tag 时跳过构建；手动触发时可用 `force` 强制重建，或用 `nginx_version` / `openssl_version` 指定版本。
+
+正式版本不随检测自动发布，需手动运行 `Release` 工作流。
 
 OpenSSL 静态链接在二进制中，其版本随新的构建产物更新，与系统 `openssl-libs` 的版本相互独立。
 

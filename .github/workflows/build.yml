@@ -41,12 +41,6 @@ on:
         description: "strip the nginx binary (uncheck to keep symbols)"
         type: boolean
         default: true
-  schedule:
-    # Weekly Monday 02:17 UTC - periodic rebuild of the default versions.
-    # NOTE: does not auto-detect new upstream nginx/OpenSSL releases; bump the
-    # defaults or pass workflow_dispatch inputs when a new version lands.
-    - cron: "17 2 * * 1"
-
 permissions:
   contents: read
   packages: read

@@ -7,9 +7,9 @@ run-name: "RC build: nginx=${{ inputs.nginx_version || 'auto' }} openssl=${{ inp
 
 on:
   schedule:
-    # 03:23 UTC daily. Offset from the hour on purpose: scheduled runs queued
-    # exactly on the hour are frequently delayed by GitHub.
-    - cron: "23 3 * * *"
+    # 17:24 UTC = 01:24 Asia/Shanghai. Cron runs in UTC; the minute is offset
+    # from the hour because runs queued exactly on the hour are often delayed.
+    - cron: "24 17 * * *"
   workflow_dispatch:
     inputs:
       force:

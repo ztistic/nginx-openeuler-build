@@ -137,12 +137,20 @@ jobs:
           PKG_DIR="$(ls -d */ | head -n1)"
           bash "$REPO/scripts/verify.sh" runtime "${PKG_DIR%/}" 18080
 
-      - name: Upload artifact
+      - name: Upload package
         uses: actions/upload-artifact@v7
         with:
-          name: nginx-${{ inputs.nginx_version || '1.30.9' }}-glibc${{ matrix.glibc }}-${{ matrix.arch }}
-          path: |
-            out/*.tar.gz
-            out/*.tar.gz.sha256
+          # archive: false uploads the file as-is; the artifact name becomes the
+          # file name, so it carries the nginx, OpenSSL, glibc and arch versions.
+          path: out/*.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload checksum
+        uses: actions/upload-artifact@v7
+        with:
+          path: out/*.tar.gz.sha256
+          archive: false
           if-no-files-found: error
           retention-days: 30

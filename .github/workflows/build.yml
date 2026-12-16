@@ -65,7 +65,7 @@ jobs:
     outputs:
       include: ${{ steps.resolve.outputs.include }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # In a reusable workflow, the default checkout is the CALLER repo. The
           # scripts/config live in this project, so check out the toolkit repo.
@@ -131,7 +131,7 @@ jobs:
         run: |
           command -v git >/dev/null 2>&1 && exit 0
           if command -v dnf >/dev/null 2>&1; then dnf install -y git >/dev/null; else yum install -y git >/dev/null; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # In a reusable workflow, the default checkout is the CALLER repo. The
           # scripts/config live in this project, so check out the toolkit repo.
@@ -163,7 +163,7 @@ jobs:
           bash "$REPO/scripts/verify.sh" runtime "${PKG_DIR%/}" 18080
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nginx-${{ inputs.nginx_version || '1.30.9' }}-glibc${{ matrix.glibc }}-${{ matrix.arch }}
           path: |

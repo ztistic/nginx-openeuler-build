@@ -23,7 +23,7 @@ jobs:
     outputs:
       include: ${{ steps.expand.outputs.include }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: expand
         name: Expand matrix (newest ready base only)
         # Smoke on the newest ready toolchain: openEuler 24.03 LTS SP4, arm64.
@@ -55,7 +55,7 @@ jobs:
         run: |
           command -v git >/dev/null 2>&1 && exit 0
           if command -v dnf >/dev/null 2>&1; then dnf install -y git >/dev/null; else yum install -y git >/dev/null; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         env:
           NGINX_VERSION:   "1.30.9"
@@ -77,7 +77,7 @@ jobs:
           tar xzf "$REPO"/out/*.tar.gz
           bash "$REPO/scripts/verify.sh" runtime "$(ls -d */ | head -n1 | sed "s:/$::")" 18080
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: smoke-nginx-arm64
           path: out/*

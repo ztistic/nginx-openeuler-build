@@ -1,5 +1,5 @@
 name: Build nginx
-run-name: "Build nginx: nginx=${{ inputs.nginx_version || '1.30.9' }} openssl=${{ inputs.openssl_version || '3.5.10' }} glibc_base=${{ inputs.glibc_base || 'all' }} arch=${{ inputs.arch || 'all' }} profile=${{ inputs.profile || 'standard' }}"
+run-name: "Build nginx: nginx=${{ inputs.nginx_version || '1.30.9' }} openssl=${{ inputs.openssl_version || '3.5.10' }} glibc_base=${{ inputs.glibc_base || 'all' }} arch=${{ inputs.arch || 'all' }} profile=${{ inputs.profile || 'standard' }} strip=${{ inputs.strip }}"
 
 # Builds relocatable nginx packages inside the prebuilt toolchain images from
 # .github/workflows/image.yml. The resolved toolchain image digest is recorded in
@@ -37,6 +37,10 @@ on:
         type: choice
         options: [all, arm64, x86_64]
         default: "all"
+      strip:
+        description: "strip the nginx binary (uncheck to keep symbols)"
+        type: boolean
+        default: true
   schedule:
     # Weekly Monday 02:17 UTC - periodic rebuild of the default versions.
     # NOTE: does not auto-detect new upstream nginx/OpenSSL releases; bump the

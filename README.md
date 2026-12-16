@@ -110,7 +110,7 @@ ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-x86_64
 | `glibc_base` | `all` | 下拉选择：`all`（`config/bases.tsv` 中全部 `ready` 行）、`2.34`、`2.38` |
 | `profile` | `standard` | 下拉选择：`minimal`、`standard`、`full` |
 | `arch` | `all` | 下拉选择：`all`（两种架构）、`arm64`、`x86_64` |
-| `strip` | `true` | 是否 strip 二进制（仅在 `workflow_call` 中提供） |
+| `strip` | `true` | 是否 strip 二进制；取消勾选可保留符号信息 |
 
 ### 模块档位（profile）
 

@@ -107,9 +107,9 @@ ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-x86_64
 | --- | --- | --- |
 | `nginx_version` | `1.30.9` | nginx 版本（对应 nginx.org/download 的 tag） |
 | `openssl_version` | `3.5.10` | OpenSSL 版本（对应 openssl GitHub Releases 的 tag） |
-| `glibc_base` | `all` | `all`、`2.34`、`2.38` |
-| `profile` | `standard` | `minimal`、`standard`、`full` |
-| `arch` | `all` | `all`、`arm64`、`x86_64` |
+| `glibc_base` | `all` | 下拉选择：`all`（`config/bases.tsv` 中全部 `ready` 行）、`2.34`、`2.38` |
+| `profile` | `standard` | 下拉选择：`minimal`、`standard`、`full` |
+| `arch` | `all` | 下拉选择：`all`（两种架构）、`arm64`、`x86_64` |
 | `strip` | `true` | 是否 strip 二进制（仅在 `workflow_call` 中提供） |
 
 ### 模块档位（profile）

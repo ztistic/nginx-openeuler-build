@@ -101,27 +101,6 @@ ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-x86_64
 3. 手动运行 **Build nginx**（`build.yml`），填写版本、glibc 基线、架构等参数；
 4. 在 Actions 的 artifacts 或 **Release** 工作流中获取产物。
 
-### 方式二：在其他仓库中复用 workflow
-
-```yaml
-permissions:
-  contents: read
-  packages: read
-jobs:
-  nginx:
-    uses: <owner>/nginx-openeuler-build/.github/workflows/build.yml@main
-    with:
-      nginx_version: "1.30.9"
-      openssl_version: "3.5.10"
-      glibc_base: "2.34"
-      profile: "standard"
-      arch: "arm64"
-      # 从其他仓库调用时需填写：本项目的 owner（工具链镜像位于其 GHCR 下）
-      toolchain_owner: "<owner>"
-```
-
-被调用的 workflow 会检出 `nginx-openeuler-build` 仓库的脚本与配置，并在对应的工具链镜像中执行构建；解析到的镜像 digest 会写入 `BUILD_INFO.txt`。
-
 ### 输入参数
 
 | 输入 | 默认值 | 说明 |
@@ -132,8 +111,6 @@ jobs:
 | `profile` | `standard` | `minimal`、`standard`、`full` |
 | `arch` | `all` | `all`、`arm64`、`x86_64` |
 | `strip` | `true` | 是否 strip 二进制（仅在 `workflow_call` 中提供） |
-| `toolchain_owner` | 当前仓库 owner | 工具链镜像所属的 GitHub 用户/组织；跨仓库调用时需指定 |
-| `toolkit_ref` | `main` | 复用 workflow 时检出的 `nginx-openeuler-build` 脚本所在 git ref |
 
 ### 模块档位（profile）
 

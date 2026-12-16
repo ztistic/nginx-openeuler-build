@@ -14,8 +14,6 @@ on:
       profile:          { type: string, required: false, default: "standard" }
       arch:             { type: string, required: false, default: "all" }
       strip:            { type: boolean, required: false, default: true }
-      toolchain_owner:  { type: string, required: false, default: "" }
-      toolkit_ref:      { type: string, required: false, default: "main" }
   workflow_dispatch:
     inputs:
       nginx_version:
@@ -33,12 +31,6 @@ on:
       arch:
         description: "architecture: all | arm64 | x86_64"
         default: "all"
-      toolchain_owner:
-        description: "owner of the image (defaults to current repo owner; set when calling this workflow from another repository)"
-        default: ""
-      toolkit_ref:
-        description: "git ref of nginx-openeuler-build whose scripts/config to use"
-        default: "main"
   schedule:
     # Weekly Monday 02:17 UTC - periodic rebuild of the default versions.
     # NOTE: does not auto-detect new upstream nginx/OpenSSL releases; bump the
@@ -61,18 +53,13 @@ jobs:
       include: ${{ steps.resolve.outputs.include }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          # In a reusable workflow, the default checkout is the CALLER repo. The
-          # scripts/config live in this project, so check out the toolkit repo.
-          repository: ${{ inputs.toolchain_owner || github.repository_owner }}/nginx-openeuler-build
-          ref: ${{ inputs.toolkit_ref || 'main' }}
       - id: expand
         name: Expand matrix from config/bases.tsv
         run: |
           python3 scripts/matrix.py --kind nginx \
             --glibc "${{ inputs.glibc_base || 'all' }}" \
             --arch "${{ inputs.arch || 'all' }}" \
-            --owner "${{ inputs.toolchain_owner || github.repository_owner }}" >> "$GITHUB_OUTPUT"
+            --owner "${{ github.repository_owner }}" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
       - id: resolve
@@ -116,11 +103,6 @@ jobs:
       options: --user root
     steps:
       - uses: actions/checkout@v7
-        with:
-          # In a reusable workflow, the default checkout is the CALLER repo. The
-          # scripts/config live in this project, so check out the toolkit repo.
-          repository: ${{ inputs.toolchain_owner || github.repository_owner }}/nginx-openeuler-build
-          ref: ${{ inputs.toolkit_ref || 'main' }}
 
       - name: Build
         env:

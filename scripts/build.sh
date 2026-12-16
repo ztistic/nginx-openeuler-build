@@ -24,21 +24,10 @@ esac
 log "nginx ${NGINX_VERSION} / openssl ${OPENSSL_VERSION} / glibc ${GLIBC_BASE} / ${ARCH} / profile ${PROFILE}"
 
 # ---------------------------------------------------------------- toolchain check
-# Normally the toolchain image (ghcr.io/<owner>/openeuler-nginx-build-env:...)
-# already provides everything. INSTALL_DEPS=1 is the escape hatch: install into
-# whatever openEuler base you are running on instead of relying on the image.
-if [ "${INSTALL_DEPS:-0}" = "1" ]; then
-  log "installing build dependencies into current environment"
-  dnf install -y --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
-    --setopt=max_parallel_downloads=10 \
-    --disablerepo="*debuginfo*" --disablerepo="*source*" \
-    gcc make tar gzip curl ca-certificates gnupg2 \
-    perl perl-IPC-Cmd binutils file findutils diffutils which procps-ng \
-    pcre2-devel zlib-devel glibc-devel libxcrypt-devel >/dev/null
-fi
-
+# The toolchain image (ghcr.io/<owner>/openeuler-nginx-build-env:...) provides
+# everything; fail early with a clear message if the wrong image is used.
 for tool in gcc make perl objdump readelf file strip; do
-  command -v "$tool" >/dev/null 2>&1 || die "toolchain is missing $tool (wrong image, or pass INSTALL_DEPS=1)"
+  command -v "$tool" >/dev/null 2>&1 || die "toolchain is missing $tool (wrong toolchain image)"
 done
 
 # Static archives ship inside the *-devel packages on openEuler, not in separate -static packages.
@@ -47,7 +36,7 @@ for lib in /usr/lib64/libpcre2-8.a /usr/lib64/libz.a /lib64/libcrypt.a /usr/lib6
 done
 
 
-# Record the actual toolchain versions so BUILD_INFO is truthful even on a fallback run.
+# Record the actual toolchain versions so BUILD_INFO reflects the image actually used.
 TOOLCHAIN_GCC="$(gcc -dumpfullversion 2>/dev/null || gcc -dumpversion)"
 TOOLCHAIN_GLIBC="$(ldd --version | head -n1 | grep -o "[0-9]\+\.[0-9]\+$" || true)"
 TOOLCHAIN_BINUTILS="$(objdump --version | head -n1 | grep -o "[0-9]\+\.[0-9]\+\(\.[0-9]\+\)\?" | head -n1 || true)"

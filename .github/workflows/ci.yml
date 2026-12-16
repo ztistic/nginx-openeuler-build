@@ -45,16 +45,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.matrix.outputs.include) }}
     container:
-      # Fallback path for PRs from forks where the GHCR package may not be
-      # readable: use the stock base image and install deps inside build.sh.
-      image: ${{ github.event.pull_request.head.repo.fork && matrix.base_image || matrix.toolchain_image }}
+      image: ${{ matrix.toolchain_image }}
       options: --user root
     steps:
-      - name: Ensure git
-        # Only needed on the fork fallback where the stock base image is used.
-        run: |
-          command -v git >/dev/null 2>&1 && exit 0
-          if command -v dnf >/dev/null 2>&1; then dnf install -y git >/dev/null; else yum install -y git >/dev/null; fi
       - uses: actions/checkout@v7
       - name: Build
         env:
@@ -62,7 +55,6 @@ jobs:
           OPENSSL_VERSION: "3.5.10"
           GLIBC_BASE:      ${{ matrix.glibc }}
           PROFILE:         "standard"
-          INSTALL_DEPS:    ${{ github.event.pull_request.head.repo.fork && '1' || '0' }}
           TOOLCHAIN_IMAGE: ${{ matrix.toolchain_image }}
           SRC_REPO:        ${{ github.workspace }}
           WORK_DIR:        /build

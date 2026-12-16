@@ -101,8 +101,6 @@ ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-x86_64
 3. 手动运行 **Build nginx**（`build.yml`），填写版本、glibc 基线、架构等参数；
 4. 在 Actions 的 artifacts 或 **Release** 工作流中获取产物。
 
-运行 `Build nginx` 时勾选 `install_deps`，构建脚本会在官方基座镜像中安装依赖（耗时较长）。
-
 ### 方式二：在其他仓库中复用 workflow
 
 ```yaml
@@ -134,7 +132,6 @@ jobs:
 | `profile` | `standard` | `minimal`、`standard`、`full` |
 | `arch` | `all` | `all`、`arm64`、`x86_64` |
 | `strip` | `true` | 是否 strip 二进制（仅在 `workflow_call` 中提供） |
-| `install_deps` | `false` | 为 `true` 时在基座镜像中安装依赖（耗时较长）；默认使用工具链镜像 |
 | `toolchain_owner` | 当前仓库 owner | 工具链镜像所属的 GitHub 用户/组织；跨仓库调用时需指定 |
 | `toolkit_ref` | `main` | 复用 workflow 时检出的 `nginx-openeuler-build` 脚本所在 git ref |
 

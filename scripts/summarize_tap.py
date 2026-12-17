@@ -1,100 +1,131 @@
 #!/usr/bin/env python3
-"""Summarise a prove TAP archive into counts and a Markdown table.
+"""Summarise per-file TAP logs from nginx-tests into counts and a Markdown table.
 
-prove --archive stores the raw TAP output of every test file in a tar. This
-script reads that tar and reports how many test files ran, how many passed,
-failed or were skipped, and which files failed.
+Each test file is run on its own and its combined output is written to
+<name>.tap; the exit status is recorded in status.tsv as "<name>\t<rc>".
+This script reads that directory and reports how many test files passed,
+failed or were skipped, how many assertions passed, failed or were skipped,
+and which files failed.
 """
 import argparse
+import pathlib
 import re
 import sys
-import tarfile
 
 PLAN = re.compile(r"^1\.\.(\d+)\s*(?:#\s*(SKIP|TODO)\b(.*))?$", re.I)
 RESULT = re.compile(r"^(ok|not ok)\b(?:\s+\d+)?(?:\s+-\s+.*?)?(?:\s+#\s*(SKIP|TODO)\b.*)?$", re.I)
 
 
-def summarize(path):
-    files = passed = failed = skipped = 0
-    skipped_files = []
-    failed_files = []
-    with tarfile.open(path) as tar:
-        for member in tar.getmembers():
-            if not member.isfile() or not member.name.endswith(".t"):
+def read_status(directory):
+    status_path = directory / "status.tsv"
+    if not status_path.exists():
+        return {p.stem: 0 for p in sorted(directory.glob("*.tap"))}
+    status = {}
+    for line in status_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        name, _, rc = line.partition("\t")
+        status[name] = int(rc) if rc.strip().lstrip("-").isdigit() else 1
+    return status
+
+
+def summarize(directory):
+    status = read_status(directory)
+    files = passed_files = failed_files = skipped_files = 0
+    passed_asserts = failed_asserts = skipped_asserts = 0
+    failed_names = []
+    skipped_names = []
+    for name, rc in status.items():
+        tap = directory / f"{name}.tap"
+        files += 1
+        raw = tap.read_text(encoding="utf-8", errors="replace") if tap.exists() else ""
+        file_skipped = False
+        file_failed = rc != 0
+        for line in raw.splitlines():
+            stripped = line.strip()
+            plan = PLAN.match(stripped)
+            if plan:
+                directive = (plan.group(2) or "").upper()
+                if directive == "SKIP" and plan.group(1) == "0":
+                    file_skipped = True
+                    skipped_asserts += 1
                 continue
-            files += 1
-            raw = tar.extractfile(member).read().decode("utf-8", "replace")
-            lines = raw.splitlines()
-            file_skipped = False
-            file_failed = False
-            for line in lines:
-                plan = PLAN.match(line.strip())
-                if plan:
-                    directive = (plan.group(2) or "").upper()
-                    if directive == "SKIP" and plan.group(1) == "0":
-                        file_skipped = True
-                        skipped += 1
-                    continue
-                result = RESULT.match(line.strip())
-                if not result:
-                    continue
-                verdict = result.group(1).lower()
-                directive = (result.group(2) or "").upper()
-                if directive == "SKIP":
-                    skipped += 1
-                elif directive == "TODO":
-                    continue
-                elif verdict == "ok":
-                    passed += 1
-                else:
-                    failed += 1
-                    file_failed = True
-            if file_skipped:
-                skipped_files.append(member.name)
-            if file_failed:
-                failed_files.append(member.name)
+            result = RESULT.match(stripped)
+            if not result:
+                continue
+            verdict = result.group(1).lower()
+            directive = (result.group(2) or "").upper()
+            if directive == "SKIP":
+                skipped_asserts += 1
+            elif directive == "TODO":
+                continue
+            elif verdict == "ok":
+                passed_asserts += 1
+            else:
+                failed_asserts += 1
+                file_failed = True
+        if file_failed:
+            failed_files += 1
+            failed_names.append(name)
+        elif file_skipped:
+            skipped_files += 1
+            skipped_names.append(name)
+        else:
+            passed_files += 1
     return {
         "files": files,
-        "passed": passed,
-        "failed": failed,
-        "skipped": skipped,
-        "skipped_files": skipped_files,
+        "passed_files": passed_files,
         "failed_files": failed_files,
+        "skipped_files": skipped_files,
+        "passed_asserts": passed_asserts,
+        "failed_asserts": failed_asserts,
+        "skipped_asserts": skipped_asserts,
+        "failed_names": failed_names,
+        "skipped_names": skipped_names,
     }
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("archive", help="TAP archive written by prove --archive")
+    ap.add_argument("tapdir", help="directory with <name>.tap files and status.tsv")
     ap.add_argument("--summary", help="append a Markdown table to this file")
+    ap.add_argument("--commit", default="", help="nginx-tests commit recorded in the summary")
     args = ap.parse_args()
 
-    try:
-        stats = summarize(args.archive)
-    except FileNotFoundError:
-        print(f"::error::TAP archive not found: {args.archive}", file=sys.stderr)
+    directory = pathlib.Path(args.tapdir)
+    if not directory.is_dir():
+        print(f"::error::TAP directory not found: {directory}", file=sys.stderr)
+        sys.exit(1)
+    stats = summarize(directory)
+    if stats["files"] == 0:
+        print(f"::error::no TAP logs found in {directory}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"files={stats['files']}")
-    print(f"passed={stats['passed']}")
-    print(f"failed={stats['failed']}")
-    print(f"skipped={stats['skipped']}")
+    print(f"files={stats['files']} passed_files={stats['passed_files']} "
+          f"failed_files={stats['failed_files']} skipped_files={stats['skipped_files']}")
+    print(f"assertions: passed={stats['passed_asserts']} failed={stats['failed_asserts']} "
+          f"skipped={stats['skipped_asserts']}")
 
     if args.summary:
         lines = [
             "",
             "| item | count |",
             "| --- | --- |",
-            f"| test files | {stats['files']} |",
-            f"| passed | {stats['passed']} |",
-            f"| failed | {stats['failed']} |",
-            f"| skipped | {stats['skipped']} |",
         ]
-        if stats["failed_files"]:
-            lines.append("")
-            lines.append("Failed files:")
-            lines.append("")
-            lines.extend(f"- `{name}`" for name in stats["failed_files"][:40])
+        if args.commit:
+            lines.append(f"| nginx-tests commit | `{args.commit}` |")
+        lines += [
+            f"| test files | {stats['files']} |",
+            f"| passed files | {stats['passed_files']} |",
+            f"| failed files | {stats['failed_files']} |",
+            f"| skipped files | {stats['skipped_files']} |",
+            f"| passed assertions | {stats['passed_asserts']} |",
+            f"| failed assertions | {stats['failed_asserts']} |",
+            f"| skipped assertions | {stats['skipped_asserts']} |",
+        ]
+        if stats["failed_names"]:
+            lines += ["", "Failed files:", ""]
+            lines += [f"- `{name}`" for name in stats["failed_names"][:60]]
         with open(args.summary, "a", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
 

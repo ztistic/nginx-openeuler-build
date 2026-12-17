@@ -170,7 +170,7 @@ docker build -f docker/Dockerfile.toolchain \
    - `nginx -V` 报告的 OpenSSL 版本与输入一致。
 3. **运行时冒烟测试**（[verify.sh](scripts/verify.sh)）：在临时目录解压后执行 `nginx -t`，启动进程，`curl` 检查响应，随后停止并检查进程是否退出。
 4. **构建信息与许可**：`BUILD_INFO.txt` 记录 nginx/OpenSSL 版本、glibc 基线、工具链镜像 digest、gcc/binutils/glibc 版本及 `nginx -V` 输出。包内包含本仓库 MIT 许可证、nginx 的 `LICENSE` 和 OpenSSL 的 `LICENSE.txt`。Release 中包含 `SHA256SUMS` 和 SLSA 构建溯源证明。
-5. **nginx-tests**：`ci.yml` 在冒烟构建后，于测试环境镜像中运行 `nginx/nginx-tests` 套件，统计通过、失败与跳过的用例数，写入 Job Summary 并归档原始 TAP。该步骤当前仅输出报告，不因测试失败中断构建。
+5. **nginx-tests**：`ci.yml` 在冒烟构建后，于测试环境镜像中运行 `nginx/nginx-tests` 套件。运行前从 `nginx-tests` 的 `master` 拉取最新测试代码（拉取失败时使用镜像内副本），统计通过、失败与跳过的用例数，连同测试代码的 commit 写入 Job Summary，并归档各测试文件的 TAP 输出。该步骤当前仅输出报告，不因测试失败中断构建。
 
 ## 上游版本检测与 RC 构建
 

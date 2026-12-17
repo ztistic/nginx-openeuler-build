@@ -51,13 +51,14 @@ RUN set -eux; \
     perl -MFCGI -e 'print "FCGI $FCGI::VERSION\n"' \
       || echo 'note: FCGI absent, fastcgi tests will skip'
 
-# Pin the suite to a commit so a report always maps back to one revision.
+# Bundle the suite at a known commit, keeping .git so the test job can
+# refresh it to the latest master before running. COMMIT records the
+# commit the image was built from.
 RUN set -eux; \
     git clone https://github.com/nginx/nginx-tests /opt/nginx-tests; \
     cd /opt/nginx-tests; \
     git checkout "${NGINX_TESTS_REF}"; \
     git rev-parse HEAD > /opt/nginx-tests/COMMIT; \
-    rm -rf /opt/nginx-tests/.git; \
     test -f /opt/nginx-tests/lib/Test/Nginx.pm; \
     echo "nginx-tests commit: $(cat /opt/nginx-tests/COMMIT)"
 

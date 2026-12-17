@@ -109,38 +109,75 @@ jobs:
           echo "TEST_NGINX_BINARY=/tmp/run/${pkg%/}/sbin/nginx" >> "$GITHUB_ENV"
           /tmp/run/${pkg%/}/sbin/nginx -V
 
+      - name: Refresh nginx-tests
+        id: tests_src
+        run: |
+          set -euo pipefail
+          SRC=/opt/nginx-tests
+          if [ -d "$SRC/.git" ]; then
+            # Images built after the refresh change keep .git; pull the latest
+            # master so the report covers the current test cases.
+            if git -C "$SRC" fetch --depth 1 origin master && git -C "$SRC" reset --hard FETCH_HEAD; then
+              echo "nginx-tests refreshed to origin/master"
+            else
+              echo "::warning::could not fetch nginx-tests; using the copy bundled in the image"
+            fi
+          else
+            # Images built before that shipped without .git; clone a fresh copy.
+            rm -rf /tmp/nginx-tests-latest
+            git clone --depth 1 https://github.com/nginx/nginx-tests /tmp/nginx-tests-latest
+            SRC=/tmp/nginx-tests-latest
+            echo "nginx-tests cloned to $SRC"
+          fi
+          git -C "$SRC" rev-parse HEAD > /tmp/tests-commit
+          echo "nginx-tests commit: $(cat /tmp/tests-commit)"
+          echo "TESTS_DIR=$SRC" >> "$GITHUB_ENV"
+
       - name: Run the suite
         id: suite
         # Report only: a failing test must not fail the build yet.
         continue-on-error: true
         run: |
           set -euo pipefail
-          cd /opt/nginx-tests
-          # -j1 keeps the 8000-8999 port range from colliding between tests.
-          # The exit status is captured before tail so a failure is visible in
-          # the log even though the step is allowed to fail.
-          status=0
-          prove -j1 --archive /tmp/tap.tar . > /tmp/prove.log 2>&1 || status=$?
-          tail -n 60 /tmp/prove.log
-          echo "prove exit: $status"
-          [ "$status" -eq 0 ] || echo "::warning::nginx-tests reported failures (report only)"
+          cd "$TESTS_DIR"
+          # Run each test file on its own and keep its TAP output. The
+          # perl-TAP-Harness-Archive module behind `prove --archive` is not
+          # packaged for openEuler, so the archive is assembled here instead.
+          # Files run one at a time because the tests use ports in 8000-8999.
+          rm -rf /tmp/tap && mkdir -p /tmp/tap
+          total=0 failed=0
+          for t in *.t; do
+            name="${t%.t}"
+            rc=0
+            timeout 300 perl -Ilib "$t" > "/tmp/tap/${name}.tap" 2>&1 || rc=$?
+            printf '%s\t%s\n' "$name" "$rc" >> /tmp/tap/status.tsv
+            total=$((total + 1))
+            if [ "$rc" -ne 0 ]; then
+              failed=$((failed + 1))
+              echo "FAIL $t (exit $rc)"
+            fi
+          done
+          echo "ran $total test files, $failed failed"
+          echo "nginx-tests commit: $(cat /tmp/tests-commit)"
+          [ "$failed" -eq 0 ] || echo "::warning::nginx-tests reported failures (report only)"
 
       - name: Summarise
         if: always()
         run: |
           set -uo pipefail
           echo '### nginx-tests' >> "$GITHUB_STEP_SUMMARY"
-          if [ -f /tmp/tap.tar ]; then
-            python3 scripts/summarize_tap.py /tmp/tap.tar --summary "$GITHUB_STEP_SUMMARY"
+          if [ -d /tmp/tap ]; then
+            commit="$(cat /tmp/tests-commit 2>/dev/null || true)"
+            python3 scripts/summarize_tap.py /tmp/tap --summary "$GITHUB_STEP_SUMMARY" --commit "$commit"
           else
-            echo 'prove produced no TAP archive' >> "$GITHUB_STEP_SUMMARY"
+            echo 'no TAP logs were produced' >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload the TAP archive
+      - name: Upload the TAP logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: nginx-tests-tap-${{ matrix.arch }}
-          path: /tmp/tap.tar
+          path: /tmp/tap
           if-no-files-found: warn
           retention-days: 14

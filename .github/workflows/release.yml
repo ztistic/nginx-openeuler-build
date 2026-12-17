@@ -61,42 +61,39 @@ jobs:
           pattern: nginx-tests-tap-glibc*-*
           path: tap
 
-      - name: Collect checksums
+      - name: Verify package checksums
         working-directory: dist
         run: |
           set -euo pipefail
           ls -l
-          cat ./*.sha256 > SHA256SUMS
-          sha256sum --check SHA256SUMS
-          rm -f ./*.sha256
-          echo "SHA256SUMS:"
-          cat SHA256SUMS
+          sha256sum --check ./*.tar.gz.sha256
 
-      - name: Pack the test logs
+      - name: Build the release notes and per-combination reports
         env:
           NGINX_VERSION: ${{ inputs.nginx_version }}
           OPENSSL_VERSION: ${{ inputs.openssl_version }}
-        run: |
-          set -euo pipefail
-          mkdir -p report
-          tar -czf "report/nginx-tests-tap-nginx-${NGINX_VERSION}-openssl-${OPENSSL_VERSION}.tar.gz" -C tap .
-          ls -l report
-
-      - name: Build the release notes
-        env:
-          NGINX_VERSION: ${{ inputs.nginx_version }}
-          OPENSSL_VERSION: ${{ inputs.openssl_version }}
+          PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          {
-            echo "Unofficial portable nginx ${NGINX_VERSION} with embedded OpenSSL ${OPENSSL_VERSION}, glibc-dynamic. Extract anywhere and run without root."
-            echo
-            python3 scripts/test_report.py tap \
-              --nginx-version "$NGINX_VERSION" \
-              --openssl-version "$OPENSSL_VERSION" \
-              --run-url "$run_url"
-          } > release-notes.md
+          python3 scripts/test_report.py tap \
+            --nginx-version "$NGINX_VERSION" \
+            --openssl-version "$OPENSSL_VERSION" \
+            --profile "$PROFILE" \
+            --run-url "$run_url" \
+            --notes-out release-notes.md \
+            --stage-dir stage
+
+      - name: Pack the test reports
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          for d in stage/*/; do
+            stem="$(basename "$d")"
+            tar -czf "report/${stem}.tar.gz" -C stage "$stem"
+            (cd report && sha256sum "${stem}.tar.gz" > "${stem}.tar.gz.sha256")
+          done
+          ls -l report
 
       - name: Attest provenance
         uses: actions/attest-build-provenance@v4
@@ -112,6 +109,13 @@ jobs:
           set -euo pipefail
           tag="nginx-${NGINX_VERSION}-openssl-${OPENSSL_VERSION}"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # A republish replaces the old combined TAP archive and SHA256SUMS.
+            existing="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            for legacy in "SHA256SUMS" "nginx-tests-tap-nginx-${NGINX_VERSION}-openssl-${OPENSSL_VERSION}.tar.gz"; do
+              if printf '%s\n' "$existing" | grep -Fxq "$legacy"; then
+                gh release delete-asset "$tag" "$legacy" --repo "$GITHUB_REPOSITORY" --yes
+              fi
+            done
             gh release upload "$tag" dist/* report/* --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
           else

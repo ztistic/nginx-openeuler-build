@@ -60,7 +60,7 @@ nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64/
 ## 安装与运行
 
 ```bash
-sha256sum --check SHA256SUMS
+sha256sum --check nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64.tar.gz.sha256
 tar xzf nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64.tar.gz
 cd nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64
 
@@ -169,8 +169,8 @@ docker build -f docker/Dockerfile.toolchain \
    - `NEEDED` 仅允许 glibc 系列库；`libssl`、`libcrypto`、`libpcre2`、`libz`、`libcrypt` 不得作为动态依赖；
    - `nginx -V` 报告的 OpenSSL 版本与输入一致。
 3. **运行时冒烟测试**（[verify.sh](scripts/verify.sh)）：在临时目录解压后执行 `nginx -t`，启动进程，`curl` 检查响应，随后停止并检查进程是否退出。
-4. **构建信息与许可**：`BUILD_INFO.txt` 记录 nginx/OpenSSL 版本、glibc 基线、工具链镜像 digest、gcc/binutils/glibc 版本及 `nginx -V` 输出。包内包含本仓库 MIT 许可证、nginx 的 `LICENSE` 和 OpenSSL 的 `LICENSE.txt`。Release 中包含 `SHA256SUMS` 和 SLSA 构建溯源证明。
-5. **nginx-tests**：`.github/workflows/test.yml` 在 `openeuler-nginx-test-env` 镜像中运行 `nginx/nginx-tests` 套件，按 `config/bases.tsv` 展开 glibc 基线 × 架构的全部组合，每个组合使用对应的测试镜像并下载对应的构建产物。运行前从 `nginx-tests` 的 `master` 拉取最新测试代码（拉取失败时使用镜像内副本），以普通用户身份逐个文件运行（同时最多运行两个测试文件）。Job Summary 记录测试镜像及其 digest、测试代码的 commit，以及通过、失败、跳过的文件与断言数；各测试文件的 TAP 输出作为 artifact 归档。`rc.yml` 与 `release.yml` 在构建与发布之间运行该工作流，任一组合出现失败文件或失败断言，或通过文件数低于 300 时，测试作业失败且不发布；`ci.yml` 的冒烟构建以仅报告模式运行同一工作流，不因测试失败中断 CI。发布时，`scripts/test_report.py` 读取各组合的 TAP 日志生成 Release/RC 说明正文中的测试摘要（Actions 运行链接、nginx-tests commit、测试镜像 digest、各组合的通过/失败/跳过数），全部组合的 TAP 日志连同元数据打包为 `nginx-tests-tap-nginx-<nginx版本>-openssl-<openssl版本>.tar.gz` 附在 Release 资产中。
+4. **构建信息与许可**：`BUILD_INFO.txt` 记录 nginx/OpenSSL 版本、glibc 基线、工具链镜像 digest、gcc/binutils/glibc 版本及 `nginx -V` 输出。包内包含本仓库 MIT 许可证、nginx 的 `LICENSE` 和 OpenSSL 的 `LICENSE.txt`。每个二进制包附带同名 `.tar.gz.sha256` 校验文件；Release 中包含 SLSA 构建溯源证明。
+5. **nginx-tests**：`.github/workflows/test.yml` 在 `openeuler-nginx-test-env` 镜像中运行 `nginx/nginx-tests` 套件，按 `config/bases.tsv` 展开 glibc 基线 × 架构的全部组合，每个组合使用对应的测试镜像并下载对应的构建产物。运行前从 `nginx-tests` 的 `master` 拉取最新测试代码（拉取失败时使用镜像内副本），以普通用户身份逐个文件运行（同时最多运行两个测试文件）。Job Summary 记录测试镜像及其 digest、测试代码的 commit，以及通过、失败、跳过的文件与断言数；各测试文件的 TAP 输出作为 artifact 归档。`rc.yml` 与 `release.yml` 在构建与发布之间运行该工作流，任一组合出现失败文件或失败断言，或通过文件数低于 300 时，测试作业失败且不发布；`ci.yml` 的冒烟构建以仅报告模式运行同一工作流，不因测试失败中断 CI。发布时，`scripts/test_report.py` 读取各组合的 TAP 日志与 `metadata.env`，生成 Release/RC 说明正文（版本与构建信息、下载与校验、测试方式、各组合明细与 Actions 运行链接），并为每个组合生成 `REPORT.md`；四个测试报告打包为 `tests-report-nginx-<nginx版本>-openssl<OpenSSL版本>-glibc<glibc基线>-linux-<架构>.tar.gz`（每个报告包配同名 `.tar.gz.sha256`）附在 Release 资产中，压缩包顶层目录与压缩包同名。
 
 ## 上游版本检测与 RC 构建
 
@@ -183,7 +183,7 @@ docker build -f docker/Dockerfile.toolchain \
 
 两个页面解析失败时工作流直接失败，不会以空版本继续构建。
 
-RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease 形式发布，附带 `SHA256SUMS`。已存在同名 tag 时跳过构建；手动触发时可用 `force` 强制重建，或用 `nginx_version` / `openssl_version` 指定版本。
+RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease 形式发布，说明正文包含测试方式与各组合明细，资产附带 4 个二进制包（各配同名 `.tar.gz.sha256`）与 4 个测试报告包 `tests-report-nginx-...tar.gz`（各配同名 `.tar.gz.sha256`）。已存在同名 tag 时跳过构建；手动触发时可用 `force` 强制重建，或用 `nginx_version` / `openssl_version` 指定版本。
 
 发布前在 nginx-tests 工作流中运行全部四个 glibc 基线 × 架构组合的测试，任一组合失败则不发布，构建产物保留在本次 Actions 运行的 artifacts 中。
 

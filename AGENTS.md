@@ -45,6 +45,8 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
   - `image.yml` 解析并记录基础镜像 digest；
   - 每个 tag 对应单一平台，不合并多架构，不设 `latest`。
 - 产物包名：`nginx-<nginx版本>-openssl<openssl版本>-glibc<glibc基线>-linux-<架构>.tar.gz`，如 `nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64.tar.gz`
+- 产物校验文件：与产物同名的 `<产物文件名>.sha256`，内容是一行 `sha256sum` 格式（`<hash>  <文件名>`）；不生成汇总的 `SHA256SUMS`
+- 测试报告资产：`tests-report-nginx-<nginx版本>-openssl<OpenSSL版本>-glibc<glibc基线>-linux-<架构>.tar.gz`，每个报告包另配同名 `.tar.gz.sha256`；压缩包顶层目录与压缩包同名（去掉 `.tar.gz`），内含 `REPORT.md`、`metadata.env`、`status.tsv` 与全部 `.tap`
 - Release tag：`nginx-<nginx版本>-openssl-<openssl版本>`
 - 构建分支：`main`
 
@@ -56,7 +58,7 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - `scripts/verify.sh`：二进制静态断言与运行时冒烟测试；
 - `scripts/detect_upstream.py`：检测 nginx Stable 与 OpenSSL LTS 版本，判断是否需要构建；
 - `scripts/summarize_tap.py`：统计各测试文件单独运行产出的 TAP 日志，生成 Job Summary；门禁模式下对失败或通过数不足返回非零退出码；
-- `scripts/test_report.py`：从各组合的 TAP 日志与 metadata.env 生成 Release/RC 说明的测试摘要，校验所有 ready 组合齐全；
+- `scripts/test_report.py`：校验各组合的 TAP 日志与 `metadata.env`，生成 Release/RC 完整说明正文和每个组合的 `REPORT.md`，并为各组合准备打包目录；
 - `docker/Dockerfile.toolchain`：工具链镜像定义；
 - `docker/Dockerfile.testenv`：测试环境镜像定义（Perl 测试栈与 nginx-tests 源码）；
 - `.github/workflows/image.yml`：工具链镜像构建与推送；
@@ -65,7 +67,7 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - `.github/workflows/ci.yml`：PR / push 冒烟构建，nginx-tests 以仅报告模式运行；
 - `.github/workflows/test.yml`：可复用的 nginx-tests 测试工作流，RC / Release 发布前对全部构建组合运行并作为门禁；
 - `.github/workflows/rc.yml`：每日检测上游版本，构建并运行测试后发布预发布版本，说明与资产中附带测试摘要和 TAP 日志；
-- `.github/workflows/release.yml`：构建并测试后汇总产物发布 Release（含 `SHA256SUMS`、SLSA 溯源与 TAP 日志资产）。
+- `.github/workflows/release.yml`：构建并测试后汇总产物发布 Release（含逐产物 `.sha256`、SLSA 溯源与分组合 TAP 日志资产）。
 
 不要在工作流中重复硬编码镜像映射，应通过 `matrix.py` 读取 `bases.tsv`。
 

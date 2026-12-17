@@ -108,6 +108,9 @@ jobs:
           pkg="$(ls -d */ | head -n1)"
           echo "TEST_NGINX_BINARY=/tmp/run/${pkg%/}/sbin/nginx" >> "$GITHUB_ENV"
           /tmp/run/${pkg%/}/sbin/nginx -V
+          # The suite runs as an unprivileged user, so make the unpacked
+          # package readable and executable for it.
+          chmod -R a+rX /tmp/run
 
       - name: Refresh nginx-tests
         id: tests_src
@@ -132,6 +135,9 @@ jobs:
           git -C "$SRC" rev-parse HEAD > /tmp/tests-commit
           echo "nginx-tests commit: $(cat /tmp/tests-commit)"
           echo "TESTS_DIR=$SRC" >> "$GITHUB_ENV"
+          # The suite runs as an unprivileged user and must be able to read
+          # the test files and the lib directory.
+          chmod -R a+rX "$SRC"
 
       - name: Run the suite
         id: suite
@@ -139,13 +145,26 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          cd "$TESTS_DIR"
           # Run each test file on its own and keep its TAP output. The
           # perl-TAP-Harness-Archive module behind `prove --archive` is not
           # packaged for openEuler, so the archive is assembled here instead.
           # Files run one at a time because the tests use ports in 8000-8999.
-          rm -rf /tmp/tap && mkdir -p /tmp/tap
-          total=0 failed=0
+          #
+          # The tests run as nobody, not as root: Test::Nginx creates its
+          # temp directory with mode 0700, and when nginx starts as root it
+          # drops its workers to nobody, which then cannot read that
+          # directory. Running as an unprivileged user also matches how the
+          # produced package is meant to be used.
+          rm -rf /tmp/tap /tmp/run-suite.sh
+          mkdir -p /tmp/tap
+          chown "$(id -u nobody):$(id -g nobody)" /tmp/tap
+          cat > /tmp/run-suite.sh <<'EOS'
+          #!/bin/bash
+          export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          set -u
+          cd "$1"
+          total=0
+          failed=0
           for t in *.t; do
             name="${t%.t}"
             rc=0
@@ -158,8 +177,10 @@ jobs:
             fi
           done
           echo "ran $total test files, $failed failed"
+          EOS
+          chmod 755 /tmp/run-suite.sh
+          su -s /bin/bash nobody -c "TEST_NGINX_BINARY='$TEST_NGINX_BINARY' bash /tmp/run-suite.sh '$TESTS_DIR'"
           echo "nginx-tests commit: $(cat /tmp/tests-commit)"
-          [ "$failed" -eq 0 ] || echo "::warning::nginx-tests reported failures (report only)"
 
       - name: Summarise
         if: always()

@@ -90,6 +90,21 @@ ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-x86_64
 
 `image.yml` 在 push 到 `main` 且改动路径涉及以下文件时自动运行：`docker/Dockerfile.toolchain`、`config/bases.tsv`、`scripts/matrix.py`、`.github/workflows/image.yml`。也可通过 `workflow_dispatch` 手动触发，并按 `glibc_base` 与 `arch` 筛选。`config/bases.tsv` 记录当前可构建的 openEuler 版本与 glibc 基线。
 
+### 测试环境镜像
+
+`openeuler-nginx-test-env` 提供运行 nginx-tests 测试套件的环境，tag 与构建环境镜像一致：
+
+```
+ghcr.io/<owner>/openeuler-nginx-test-env:22.03-lts-glibc2.34-arm64
+ghcr.io/<owner>/openeuler-nginx-test-env:22.03-lts-glibc2.34-x86_64
+ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-arm64
+ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-x86_64
+```
+
+- 镜像包含 Perl 测试栈（`prove`、`Test::More`、`IO::Socket::SSL`、`JSON::PP` 等）与 `nginx/nginx-tests` 源码，源码提交记录在 `/opt/nginx-tests/COMMIT`。
+- 镜像构建时校验上述模块可用；`perl-FCGI` 来自 everything 仓库，缺失时镜像仍可构建，对应的 fastcgi 测试会跳过。
+- 由 `testenv.yml` 构建：push 到 `main` 且改动 `docker/Dockerfile.testenv`、`config/bases.tsv`、`scripts/matrix.py`、`.github/workflows/testenv.yml` 时自动运行，也可手动触发。
+
 ## 自行构建
 
 ### 方式一：Fork 后运行 Actions

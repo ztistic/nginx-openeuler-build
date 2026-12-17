@@ -10,6 +10,7 @@ import pathlib
 import sys
 
 IMAGE_REPO = "openeuler-nginx-build-env"
+TEST_IMAGE_REPO = "openeuler-nginx-test-env"
 RUNNERS = {"arm64": "ubuntu-24.04-arm", "x86_64": "ubuntu-24.04"}
 ARCHES = list(RUNNERS)
 DEFAULT_CONFIG = pathlib.Path(__file__).resolve().parent.parent / "config" / "bases.tsv"
@@ -58,13 +59,14 @@ def expand(rows, glibc, arch, owner):
                 "runner": RUNNERS[a],
                 "tag": tag,
                 "toolchain_image": f"ghcr.io/{owner}/{IMAGE_REPO}:{tag}",
+                "test_image": f"ghcr.io/{owner}/{TEST_IMAGE_REPO}:{tag}",
             })
     return out
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kind", choices=("image", "nginx"), required=True)
+    ap.add_argument("--kind", choices=("image", "testenv", "nginx"), required=True)
     ap.add_argument("--glibc", default="all")
     ap.add_argument("--arch", default="all")
     ap.add_argument("--owner", required=True)

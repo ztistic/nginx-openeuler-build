@@ -39,6 +39,7 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 
 - 仓库名：`nginx-openeuler-build`
 - 构建环境镜像：`ghcr.io/<owner>/openeuler-nginx-build-env`
+- 测试环境镜像：`ghcr.io/<owner>/openeuler-nginx-test-env`，tag 与构建环境镜像一致
 - 镜像 tag：`<openEuler LTS 版本线>-glibc<glibc 基线>-<架构>`，如 `24.03-lts-glibc2.38-arm64`、`22.03-lts-glibc2.34-x86_64`
   - tag 使用 LTS 版本线，底层 `FROM` 使用对应的 SP4 镜像（`openeuler/openeuler:24.03-lts-sp4` 等）；
   - `image.yml` 解析并记录基础镜像 digest；
@@ -55,7 +56,9 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - `scripts/verify.sh`：二进制静态断言与运行时冒烟测试；
 - `scripts/detect_upstream.py`：检测 nginx Stable 与 OpenSSL LTS 版本，判断是否需要构建；
 - `docker/Dockerfile.toolchain`：工具链镜像定义；
+- `docker/Dockerfile.testenv`：测试环境镜像定义（Perl 测试栈与 nginx-tests 源码）；
 - `.github/workflows/image.yml`：工具链镜像构建与推送；
+- `.github/workflows/testenv.yml`：测试环境镜像构建与推送；
 - `.github/workflows/build.yml`：nginx 构建（可被 `release.yml` / `rc.yml` 调用）；
 - `.github/workflows/ci.yml`：PR / push 冒烟构建；
 - `.github/workflows/rc.yml`：每日检测上游版本，构建并发布预发布版本；

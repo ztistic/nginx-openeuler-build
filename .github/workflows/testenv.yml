@@ -1,0 +1,129 @@
+name: Build test images
+run-name: "Build test images: glibc_base=${{ inputs.glibc_base || 'all' }} arch=${{ inputs.arch || 'all' }} event=${{ github.event_name }}"
+
+# Builds openeuler-nginx-test-env: the runtime environment used to execute the
+# nginx-tests suite against the produced binaries. It carries the Perl test
+# stack and a pinned checkout of github.com/nginx/nginx-tests.
+
+on:
+  workflow_dispatch:
+    inputs:
+      glibc_base:
+        description: "glibc base: all (ready rows) | 2.34 | 2.38"
+        type: choice
+        options: [all, "2.34", "2.38"]
+        default: "all"
+      arch:
+        description: "architecture: all | arm64 | x86_64"
+        type: choice
+        options: [all, arm64, x86_64]
+        default: "all"
+  push:
+    branches: [main]
+    paths:
+      - docker/Dockerfile.testenv
+      - config/bases.tsv
+      - scripts/matrix.py
+      - .github/workflows/testenv.yml
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: testenv-${{ github.ref }}-${{ inputs.glibc_base || '' }}-${{ inputs.arch || '' }}
+  cancel-in-progress: false
+
+jobs:
+  matrix:
+    name: Plan test image matrix
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.expand.outputs.include }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: expand
+        name: Expand matrix from config/bases.tsv
+        run: |
+          python3 scripts/matrix.py --kind testenv \
+            --glibc "${{ inputs.glibc_base || 'all' }}" \
+            --arch "${{ inputs.arch || 'all' }}" \
+            --owner "${{ github.repository_owner }}" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.tag }}
+    needs: matrix
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Resolve base image digest
+        id: base
+        run: |
+          set -euo pipefail
+          digest="$(docker buildx imagetools inspect "${{ matrix.base_image }}" --format '{{json .Manifest}}' | python3 -c "import json,sys; print(json.load(sys.stdin)['digest'])" 2>/dev/null || true)"
+          if [ -z "$digest" ]; then
+            echo "note: could not read manifest digest, continuing with tag reference"
+            echo "ref=${{ matrix.base_image }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${{ matrix.base_image }}@${digest}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "base image ref: $(grep -o 'ref=.*' "$GITHUB_OUTPUT" | tail -n1)"
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.tag }}
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile.testenv
+          # The matrix runner is already the target arch, so this builds
+          # natively and the manifest records the real architecture.
+          push: true
+          tags: ${{ matrix.test_image }}
+          build-args: |
+            BASE_IMAGE=${{ steps.base.outputs.ref }}
+            GLIBC_BASE=${{ matrix.glibc }}
+            OE_RELEASE=${{ matrix.release }}
+            TARGETARCH=${{ matrix.arch }}
+            SOURCE_URL=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=testenv-${{ matrix.tag }}
+          cache-to: type=gha,mode=max,scope=testenv-${{ matrix.tag }}
+
+      - name: Smoke test the test image
+        run: |
+          set -euo pipefail
+          # A heredoc keeps the Perl one-liners quoted correctly: nesting
+          # single quotes inside "bash -c '...'" would end the outer string.
+          docker run --rm -i "${{ matrix.test_image }}" bash -es <<'EOS'
+          command -v prove
+          perl -MTest::More -e 'print "Test::More ok\n"'
+          perl -MTAP::Harness -e 'print "TAP::Harness ok\n"'
+          perl -MIO::Socket::SSL -e 'print "IO::Socket::SSL ok\n"'
+          test -f /opt/nginx-tests/lib/Test/Nginx.pm
+          echo "nginx-tests commit: $(cat /opt/nginx-tests/COMMIT)"
+          echo "test suite files: $(ls /opt/nginx-tests/*.t | wc -l)"
+          echo "test env ok"
+          EOS
+
+      - name: Record image digest
+        run: |
+          echo "### ${{ matrix.tag }}" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ matrix.test_image }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "digest: ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '```' >> "$GITHUB_STEP_SUMMARY"

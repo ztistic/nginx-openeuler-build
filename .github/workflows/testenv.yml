@@ -114,6 +114,9 @@ jobs:
           perl -MTest::More -e 'print "Test::More ok\n"'
           perl -MTAP::Harness -e 'print "TAP::Harness ok\n"'
           perl -MIO::Socket::SSL -e 'print "IO::Socket::SSL ok\n"'
+          # FCGI is optional: report its presence so the image state is known
+          # instead of assumed. Its absence only skips the fastcgi tests.
+          perl -MFCGI -e 'print "FCGI $FCGI::VERSION\n"' || echo 'note: FCGI absent'
           test -f /opt/nginx-tests/lib/Test/Nginx.pm
           echo "nginx-tests commit: $(cat /opt/nginx-tests/COMMIT)"
           echo "test suite files: $(ls /opt/nginx-tests/*.t | wc -l)"

@@ -55,6 +55,7 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - `scripts/build.sh`：下载、校验、编译、验证、打包；
 - `scripts/verify.sh`：二进制静态断言与运行时冒烟测试；
 - `scripts/detect_upstream.py`：检测 nginx Stable 与 OpenSSL LTS 版本，判断是否需要构建；
+- `scripts/summarize_tap.py`：统计 `prove --archive` 产出的 TAP 归档，生成 Job Summary；
 - `docker/Dockerfile.toolchain`：工具链镜像定义；
 - `docker/Dockerfile.testenv`：测试环境镜像定义（Perl 测试栈与 nginx-tests 源码）；
 - `.github/workflows/image.yml`：工具链镜像构建与推送；

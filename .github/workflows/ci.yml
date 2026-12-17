@@ -74,3 +74,73 @@ jobs:
           name: smoke-nginx-arm64
           path: out/*
           if-no-files-found: error
+  nginx-tests:
+    name: nginx-tests (report only)
+    needs: [matrix, smoke]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    # The test image carries the Perl stack and a pinned nginx-tests checkout.
+    # It runs the produced binary, so this job only needs the artifact.
+    container:
+      image: ${{ matrix.test_image }}
+      options: --user root
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the built package
+        uses: actions/download-artifact@v8
+        with:
+          name: smoke-nginx-arm64
+          path: /tmp/pkg
+
+      - name: Unpack
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/run && cd /tmp/run
+          tar xzf /tmp/pkg/*.tar.gz
+          pkg="$(ls -d */ | head -n1)"
+          echo "TEST_NGINX_BINARY=/tmp/run/${pkg%/}/sbin/nginx" >> "$GITHUB_ENV"
+          /tmp/run/${pkg%/}/sbin/nginx -V
+
+      - name: Run the suite
+        id: suite
+        # Report only: a failing test must not fail the build yet.
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cd /opt/nginx-tests
+          # -j1 keeps the 8000-8999 port range from colliding between tests.
+          # The exit status is captured before tail so a failure is visible in
+          # the log even though the step is allowed to fail.
+          status=0
+          prove -j1 --archive /tmp/tap.tar . > /tmp/prove.log 2>&1 || status=$?
+          tail -n 60 /tmp/prove.log
+          echo "prove exit: $status"
+          [ "$status" -eq 0 ] || echo "::warning::nginx-tests reported failures (report only)"
+
+      - name: Summarise
+        if: always()
+        run: |
+          set -uo pipefail
+          echo '### nginx-tests' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f /tmp/tap.tar ]; then
+            python3 scripts/summarize_tap.py /tmp/tap.tar --summary "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'prove produced no TAP archive' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the TAP archive
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nginx-tests-tap-${{ matrix.arch }}
+          path: /tmp/tap.tar
+          if-no-files-found: warn
+          retention-days: 14

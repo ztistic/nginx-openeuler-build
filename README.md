@@ -170,7 +170,7 @@ docker build -f docker/Dockerfile.toolchain \
    - `nginx -V` 报告的 OpenSSL 版本与输入一致。
 3. **运行时冒烟测试**（[verify.sh](scripts/verify.sh)）：在临时目录解压后执行 `nginx -t`，启动进程，`curl` 检查响应，随后停止并检查进程是否退出。
 4. **构建信息与许可**：`BUILD_INFO.txt` 记录 nginx/OpenSSL 版本、glibc 基线、工具链镜像 digest、gcc/binutils/glibc 版本及 `nginx -V` 输出。包内包含本仓库 MIT 许可证、nginx 的 `LICENSE` 和 OpenSSL 的 `LICENSE.txt`。Release 中包含 `SHA256SUMS` 和 SLSA 构建溯源证明。
-5. **nginx-tests**：`.github/workflows/test.yml` 在 `openeuler-nginx-test-env` 镜像中运行 `nginx/nginx-tests` 套件，按 `config/bases.tsv` 展开 glibc 基线 × 架构的全部组合，每个组合使用对应的测试镜像并下载对应的构建产物。运行前从 `nginx-tests` 的 `master` 拉取最新测试代码（拉取失败时使用镜像内副本），以普通用户身份逐个文件运行（同时最多运行两个测试文件）。Job Summary 记录测试镜像及其 digest、测试代码的 commit，以及通过、失败、跳过的文件与断言数；各测试文件的 TAP 输出作为 artifact 归档。`rc.yml` 与 `release.yml` 在构建与发布之间运行该工作流，任一组合出现失败文件或失败断言，或通过文件数低于 300 时，测试作业失败且不发布；`ci.yml` 的冒烟构建以仅报告模式运行同一工作流，不因测试失败中断 CI。
+5. **nginx-tests**：`.github/workflows/test.yml` 在 `openeuler-nginx-test-env` 镜像中运行 `nginx/nginx-tests` 套件，按 `config/bases.tsv` 展开 glibc 基线 × 架构的全部组合，每个组合使用对应的测试镜像并下载对应的构建产物。运行前从 `nginx-tests` 的 `master` 拉取最新测试代码（拉取失败时使用镜像内副本），以普通用户身份逐个文件运行（同时最多运行两个测试文件）。Job Summary 记录测试镜像及其 digest、测试代码的 commit，以及通过、失败、跳过的文件与断言数；各测试文件的 TAP 输出作为 artifact 归档。`rc.yml` 与 `release.yml` 在构建与发布之间运行该工作流，任一组合出现失败文件或失败断言，或通过文件数低于 300 时，测试作业失败且不发布；`ci.yml` 的冒烟构建以仅报告模式运行同一工作流，不因测试失败中断 CI。发布时，`scripts/test_report.py` 读取各组合的 TAP 日志生成 Release/RC 说明正文中的测试摘要（Actions 运行链接、nginx-tests commit、测试镜像 digest、各组合的通过/失败/跳过数），全部组合的 TAP 日志连同元数据打包为 `nginx-tests-tap-nginx-<nginx版本>-openssl-<openssl版本>.tar.gz` 附在 Release 资产中。
 
 ## 上游版本检测与 RC 构建
 

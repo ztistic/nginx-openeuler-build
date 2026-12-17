@@ -102,10 +102,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@v7
+
+      - name: Download the build artifacts
+        uses: actions/download-artifact@v8
         with:
+          pattern: nginx-*-openssl*-glibc*-linux-*.tar.gz*
           path: dist
           merge-multiple: true
+
+      - name: Download the test logs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: nginx-tests-tap-glibc*-*
+          path: tap
 
       - name: Collect checksums
         working-directory: dist
@@ -118,6 +128,32 @@ jobs:
           echo "SHA256SUMS:"
           cat SHA256SUMS
 
+      - name: Pack the test logs
+        env:
+          NGINX_VERSION: ${{ needs.check.outputs.nginx_version }}
+          OPENSSL_VERSION: ${{ needs.check.outputs.openssl_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          tar -czf "report/nginx-tests-tap-nginx-${NGINX_VERSION}-openssl-${OPENSSL_VERSION}.tar.gz" -C tap .
+          ls -l report
+
+      - name: Build the release notes
+        env:
+          NGINX_VERSION: ${{ needs.check.outputs.nginx_version }}
+          OPENSSL_VERSION: ${{ needs.check.outputs.openssl_version }}
+        run: |
+          set -euo pipefail
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          {
+            echo "Pre-release build of nginx ${NGINX_VERSION} with embedded OpenSSL ${OPENSSL_VERSION}, glibc-dynamic. Not a stable release."
+            echo
+            python3 scripts/test_report.py tap \
+              --nginx-version "$NGINX_VERSION" \
+              --openssl-version "$OPENSSL_VERSION" \
+              --run-url "$run_url"
+          } > release-notes.md
+
       - name: Create prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -127,11 +163,12 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" dist/* report/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
           else
-            gh release create "$TAG" dist/* \
+            gh release create "$TAG" dist/* report/* \
               --repo "$GITHUB_REPOSITORY" \
               --prerelease \
               --title "RC nginx ${NGINX_VERSION} + OpenSSL ${OPENSSL_VERSION}" \
-              --notes "Pre-release build of nginx ${NGINX_VERSION} with embedded OpenSSL ${OPENSSL_VERSION}, glibc-dynamic. Not a stable release."
+              --notes-file release-notes.md
           fi

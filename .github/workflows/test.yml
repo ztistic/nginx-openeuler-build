@@ -244,6 +244,15 @@ jobs:
           echo '### nginx-tests (glibc ${{ matrix.glibc }}, ${{ matrix.arch }})' >> "$GITHUB_STEP_SUMMARY"
           echo >> "$GITHUB_STEP_SUMMARY"
           if [ -d /tmp/tap ]; then
+            cat > /tmp/tap/metadata.env <<EOF
+          nginx_version=${{ inputs.nginx_version }}
+          openssl_version=${{ inputs.openssl_version }}
+          glibc=${{ matrix.glibc }}
+          arch=${{ matrix.arch }}
+          nginx_tests_commit=${NGINX_TESTS_COMMIT:-}
+          test_image_ref=${{ matrix.test_image_ref }}
+          test_image_digest=${{ matrix.test_image_digest }}
+          EOF
             python3 scripts/summarize_tap.py /tmp/tap \
               --summary "$GITHUB_STEP_SUMMARY" \
               --commit "${NGINX_TESTS_COMMIT:-}" \
@@ -251,6 +260,7 @@ jobs:
               --image-digest '${{ matrix.test_image_digest }}' \
               --min-passed-files "${{ inputs.min_passed_files }}" \
               --fail-on-failure
+
           else
             echo 'no TAP logs were produced' >> "$GITHUB_STEP_SUMMARY"
             exit 1

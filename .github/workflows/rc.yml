@@ -84,9 +84,20 @@ jobs:
       profile:         standard
       strip:           true
 
+  test:
+    name: nginx-tests
+    needs: [check, build]
+    if: needs.check.outputs.should_build == 'true'
+    uses: ./.github/workflows/test.yml
+    with:
+      nginx_version:   ${{ needs.check.outputs.nginx_version }}
+      openssl_version: ${{ needs.check.outputs.openssl_version }}
+      glibc_base:      all
+      arch:            all
+
   publish:
     name: Publish RC prerelease
-    needs: [check, build]
+    needs: [check, build, test]
     if: needs.check.outputs.should_build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15

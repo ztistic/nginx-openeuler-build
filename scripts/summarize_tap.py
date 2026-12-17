@@ -90,6 +90,12 @@ def main():
     ap.add_argument("tapdir", help="directory with <name>.tap files and status.tsv")
     ap.add_argument("--summary", help="append a Markdown table to this file")
     ap.add_argument("--commit", default="", help="nginx-tests commit recorded in the summary")
+    ap.add_argument("--image", default="", help="test image reference recorded in the summary")
+    ap.add_argument("--image-digest", default="", help="test image digest recorded in the summary")
+    ap.add_argument("--min-passed-files", type=int, default=0,
+                    help="exit non-zero when fewer test files than this pass")
+    ap.add_argument("--fail-on-failure", action="store_true",
+                    help="exit non-zero when any test file or assertion fails")
     args = ap.parse_args()
 
     directory = pathlib.Path(args.tapdir)
@@ -114,6 +120,10 @@ def main():
         ]
         if args.commit:
             lines.append(f"| nginx-tests commit | `{args.commit}` |")
+        if args.image:
+            lines.append(f"| test image | `{args.image}` |")
+        if args.image_digest:
+            lines.append(f"| test image digest | `{args.image_digest}` |")
         lines += [
             f"| test files | {stats['files']} |",
             f"| passed files | {stats['passed_files']} |",
@@ -128,6 +138,19 @@ def main():
             lines += [f"- `{name}`" for name in stats["failed_names"][:60]]
         with open(args.summary, "a", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
+
+    problems = []
+    if args.fail_on_failure:
+        if stats["failed_files"]:
+            problems.append(f"{stats['failed_files']} test files failed")
+        if stats["failed_asserts"]:
+            problems.append(f"{stats['failed_asserts']} assertions failed")
+    if args.min_passed_files and stats["passed_files"] < args.min_passed_files:
+        problems.append(
+            f"passed files {stats['passed_files']} below minimum {args.min_passed_files}")
+    if problems:
+        print("::error::" + "; ".join(problems), file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

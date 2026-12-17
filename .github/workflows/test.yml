@@ -1,0 +1,266 @@
+name: nginx-tests
+
+# Reusable nginx-tests runner. The caller has already built the packages in the
+# same workflow run; this workflow downloads the matching package artifacts
+# and runs the upstream suite against each of them in the test image.
+
+on:
+  workflow_call:
+    inputs:
+      nginx_version:
+        description: "nginx version of the packages under test"
+        type: string
+        required: true
+      openssl_version:
+        description: "OpenSSL version of the packages under test"
+        type: string
+        required: true
+      glibc_base:
+        description: "glibc base: all (every ready row) | 2.34 | 2.38"
+        type: string
+        required: false
+        default: "all"
+      arch:
+        description: "architecture: all (both) | arm64 | x86_64"
+        type: string
+        required: false
+        default: "all"
+      artifact_name:
+        description: "artifact name to download; empty means the build.yml package filename"
+        type: string
+        required: false
+        default: ""
+      min_passed_files:
+        description: "minimum number of passing test files; the job fails below this number (0 disables)"
+        type: number
+        required: false
+        default: 300
+      report_only:
+        description: "when true, failures are reported without failing the job"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  plan:
+    name: Plan nginx-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      include: ${{ steps.pin.outputs.include }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: expand
+        name: Expand matrix from config/bases.tsv
+        run: |
+          python3 scripts/matrix.py --kind testenv \
+            --glibc "${{ inputs.glibc_base }}" \
+            --arch "${{ inputs.arch }}" \
+            --owner "${{ github.repository_owner }}" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      - id: pin
+        name: Pin test image digests
+        env:
+          INCLUDE: ${{ steps.expand.outputs.include }}
+        run: |
+          python3 - "$INCLUDE" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, subprocess, sys
+          items = json.loads(sys.argv[1])
+          for it in items:
+              img = it["test_image"]
+              r = subprocess.run(["docker", "buildx", "imagetools", "inspect", img,
+                                  "--format", "{{json .Manifest}}"],
+                                 capture_output=True, text=True)
+              if r.returncode == 0:
+                  digest = json.loads(r.stdout)["digest"]
+                  it["test_image_ref"] = img
+                  it["test_image_digest"] = digest
+                  it["test_image"] = img + "@" + digest
+                  print(f"pinned {img} -> {digest}", file=sys.stderr)
+              else:
+                  it["test_image_ref"] = img
+                  it["test_image_digest"] = "unresolved"
+                  print(f"::warning::could not resolve digest for {img}; using tag", file=sys.stderr)
+          print("include=" + json.dumps(items, separators=(",", ":")))
+          PY
+
+  test:
+    name: nginx-tests (glibc ${{ matrix.glibc }}, ${{ matrix.arch }})
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.include) }}
+    container:
+      image: ${{ matrix.test_image }}
+      options: --user root
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the built package
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact_name || format('nginx-{0}-openssl{1}-glibc{2}-linux-{3}.tar.gz', inputs.nginx_version, inputs.openssl_version, matrix.glibc, matrix.arch) }}
+          path: /tmp/pkg
+
+      - name: Unpack
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/run && cd /tmp/run
+          tarball="$(find /tmp/pkg -type f -name '*.tar.gz' | head -n1)"
+          [ -n "$tarball" ] || { echo 'no package tarball found' >&2; exit 1; }
+          tar xzf "$tarball"
+          pkg="$(find . -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          [ -n "$pkg" ] || { echo 'no unpacked package directory found' >&2; exit 1; }
+          echo "TEST_NGINX_BINARY=/tmp/run/${pkg%/}/sbin/nginx" >> "$GITHUB_ENV"
+          "/tmp/run/${pkg%/}/sbin/nginx" -V
+          # The suite runs as an unprivileged user, so the unpacked package
+          # must be readable and executable for it.
+          chmod -R a+rX /tmp/run
+
+      - name: Refresh nginx-tests
+        id: tests_src
+        run: |
+          set -euo pipefail
+          SRC=/opt/nginx-tests
+          if [ -d "$SRC/.git" ]; then
+            # Images built after the refresh change keep .git; pull the latest
+            # master so the run covers the current test cases.
+            if git -C "$SRC" fetch --depth 1 origin master && git -C "$SRC" reset --hard FETCH_HEAD; then
+              echo "nginx-tests refreshed to origin/master"
+            else
+              echo "::warning::could not fetch nginx-tests; using the copy bundled in the image"
+            fi
+          else
+            # Images built before that shipped without .git; clone a fresh copy.
+            rm -rf /tmp/nginx-tests-latest
+            git clone --depth 1 https://github.com/nginx/nginx-tests /tmp/nginx-tests-latest
+            SRC=/tmp/nginx-tests-latest
+            echo "nginx-tests cloned to $SRC"
+          fi
+          COMMIT="$(git -C "$SRC" rev-parse HEAD)"
+          echo "$COMMIT" > /tmp/tests-commit
+          echo "nginx-tests commit: $COMMIT"
+          echo "TESTS_DIR=$SRC" >> "$GITHUB_ENV"
+          echo "NGINX_TESTS_COMMIT=$COMMIT" >> "$GITHUB_ENV"
+          # The suite runs as an unprivileged user and must be able to read
+          # the test files and the lib directory.
+          chmod -R a+rX "$SRC"
+
+      - name: Run the suite
+        id: suite
+        continue-on-error: ${{ inputs.report_only }}
+        run: |
+          set -euo pipefail
+          # Run each test file on its own and keep its TAP output. The
+          # perl-TAP-Harness-Archive module behind `prove --archive` is not
+          # packaged for openEuler, so the archive is assembled here instead.
+          # Up to two test files run concurrently to shorten the wall time.
+          # Each test gets its own Test::Nginx temp directory; ports in
+          # 8000-8999 are allocated through Test::Nginx port(), which probes
+          # a free port and keeps a loopback lock on it so concurrent test
+          # files do not share the same port.
+          #
+          # The tests run as nobody, not as root: Test::Nginx creates its
+          # temp directory with mode 0700, and when nginx starts as root it
+          # drops its workers to nobody, which then cannot read that
+          # directory. Running as an unprivileged user also matches how the
+          # produced package is meant to be used.
+          rm -rf /tmp/tap /tmp/run-suite.sh
+          mkdir -p /tmp/tap
+          chown "$(id -u nobody):$(id -g nobody)" /tmp/tap
+          cat > /tmp/run-suite.sh <<'EOS'
+          #!/bin/bash
+          export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          set -u
+          shopt -s nullglob
+          cd "$1"
+          total=0
+          failed=0
+          running=0
+          max_jobs=2
+
+          run_one() {
+            t="$1"
+            name="${t%.t}"
+            rc=0
+            timeout 300 perl -Ilib "$t" > "/tmp/tap/${name}.tap" 2>&1 || rc=$?
+            printf '%s\t%s\n' "$name" "$rc" >> /tmp/tap/status.tsv
+            if [ "$rc" -ne 0 ]; then
+              echo "FAIL $t (exit $rc)"
+            fi
+            return "$rc"
+          }
+
+          wait_one() {
+            rc=0
+            wait -n || rc=$?
+            running=$((running - 1))
+            if [ "$rc" -ne 0 ]; then
+              failed=$((failed + 1))
+            fi
+          }
+
+          for t in *.t; do
+            while [ "$running" -ge "$max_jobs" ]; do
+              wait_one
+            done
+            run_one "$t" &
+            running=$((running + 1))
+            total=$((total + 1))
+          done
+          while [ "$running" -gt 0 ]; do
+            wait_one
+          done
+          echo "ran $total test files, $failed failed"
+          if [ "$total" -eq 0 ]; then
+            echo 'no test files found' >&2
+            exit 1
+          fi
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+          EOS
+          chmod 755 /tmp/run-suite.sh
+          su -s /bin/bash nobody -c "TEST_NGINX_BINARY='$TEST_NGINX_BINARY' bash /tmp/run-suite.sh '$TESTS_DIR'"
+          echo "nginx-tests commit: $(cat /tmp/tests-commit)"
+
+      - name: Summarise
+        if: always()
+        continue-on-error: ${{ inputs.report_only }}
+        run: |
+          set -uo pipefail
+          echo '### nginx-tests (glibc ${{ matrix.glibc }}, ${{ matrix.arch }})' >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          if [ -d /tmp/tap ]; then
+            python3 scripts/summarize_tap.py /tmp/tap \
+              --summary "$GITHUB_STEP_SUMMARY" \
+              --commit "${NGINX_TESTS_COMMIT:-}" \
+              --image '${{ matrix.test_image_ref }}' \
+              --image-digest '${{ matrix.test_image_digest }}' \
+              --min-passed-files "${{ inputs.min_passed_files }}" \
+              --fail-on-failure
+          else
+            echo 'no TAP logs were produced' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Upload the TAP logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nginx-tests-tap-glibc${{ matrix.glibc }}-${{ matrix.arch }}
+          path: /tmp/tap
+          if-no-files-found: warn
+          retention-days: 14

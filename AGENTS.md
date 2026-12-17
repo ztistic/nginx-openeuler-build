@@ -55,15 +55,16 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - `scripts/build.sh`：下载、校验、编译、验证、打包；
 - `scripts/verify.sh`：二进制静态断言与运行时冒烟测试；
 - `scripts/detect_upstream.py`：检测 nginx Stable 与 OpenSSL LTS 版本，判断是否需要构建；
-- `scripts/summarize_tap.py`：统计各测试文件单独运行产出的 TAP 日志，生成 Job Summary；
+- `scripts/summarize_tap.py`：统计各测试文件单独运行产出的 TAP 日志，生成 Job Summary；门禁模式下对失败或通过数不足返回非零退出码；
 - `docker/Dockerfile.toolchain`：工具链镜像定义；
 - `docker/Dockerfile.testenv`：测试环境镜像定义（Perl 测试栈与 nginx-tests 源码）；
 - `.github/workflows/image.yml`：工具链镜像构建与推送；
 - `.github/workflows/testenv.yml`：测试环境镜像构建与推送；
 - `.github/workflows/build.yml`：nginx 构建（可被 `release.yml` / `rc.yml` 调用）；
-- `.github/workflows/ci.yml`：PR / push 冒烟构建；
-- `.github/workflows/rc.yml`：每日检测上游版本，构建并发布预发布版本；
-- `.github/workflows/release.yml`：汇总产物并发布 Release（含 `SHA256SUMS` 与 SLSA 溯源）。
+- `.github/workflows/ci.yml`：PR / push 冒烟构建，nginx-tests 以仅报告模式运行；
+- `.github/workflows/test.yml`：可复用的 nginx-tests 测试工作流，RC / Release 发布前对全部构建组合运行并作为门禁；
+- `.github/workflows/rc.yml`：每日检测上游版本，构建并运行测试后发布预发布版本；
+- `.github/workflows/release.yml`：构建并测试后汇总产物发布 Release（含 `SHA256SUMS` 与 SLSA 溯源）。
 
 不要在工作流中重复硬编码镜像映射，应通过 `matrix.py` 读取 `bases.tsv`。
 

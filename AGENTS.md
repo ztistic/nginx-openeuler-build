@@ -47,6 +47,7 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - 产物包名：`nginx-<nginx版本>-openssl<openssl版本>-glibc<glibc基线>-linux-<架构>.tar.gz`，如 `nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64.tar.gz`
 - 产物校验文件：与产物同名的 `<产物文件名>.sha256`，内容是一行 `sha256sum` 格式（`<hash>  <文件名>`）；不生成汇总的 `SHA256SUMS`
 - 测试报告资产：`tests-report-nginx-<nginx版本>-openssl<OpenSSL版本>-glibc<glibc基线>-linux-<架构>.tar.gz`，每个报告包另配同名 `.tar.gz.sha256`；压缩包顶层目录与压缩包同名（去掉 `.tar.gz`），内含 `REPORT.md`、`metadata.env`、`status.tsv` 与全部 `.tap`
+- RC tag：`nginx-<nginx版本>-openssl-<openssl版本>-rc`
 - Release tag：`nginx-<nginx版本>-openssl-<openssl版本>`
 - 构建分支：`main`
 
@@ -66,8 +67,8 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - `.github/workflows/build.yml`：nginx 构建（可被 `release.yml` / `rc.yml` 调用）；
 - `.github/workflows/ci.yml`：PR / push 冒烟构建，nginx-tests 以仅报告模式运行；
 - `.github/workflows/test.yml`：可复用的 nginx-tests 测试工作流，RC / Release 发布前对全部构建组合运行并作为门禁；
-- `.github/workflows/rc.yml`：每日检测上游版本，构建并运行测试后发布预发布版本，说明与资产中附带测试摘要和 TAP 日志；
-- `.github/workflows/release.yml`：构建并测试后汇总产物发布 Release（含逐产物 `.sha256`、SLSA 溯源与分组合 TAP 日志资产）。
+- `.github/workflows/rc.yml`：每日检测上游版本，构建并运行测试后发布预发布版本；说明正文由 `test_report.py` 生成，资产包含二进制包与分组合 TAP 报告；
+- `.github/workflows/release.yml`：构建并测试后发布正式 Release（含逐产物 `.sha256`、SLSA 溯源与分组合 TAP 日志资产）。
 
 不要在工作流中重复硬编码镜像映射，应通过 `matrix.py` 读取 `bases.tsv`。
 
@@ -80,10 +81,12 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - 运行时路径全部基于 `-p "$PWD/"` 前缀；包内默认监听 8080（8443 TLS 为注释示例）；不附带服务管理脚本。
 - 工具链镜像内记录基础镜像 digest、glibc 基线、架构等 label；`BUILD_INFO.txt` 记录构建时实际使用的工具链镜像 digest 与版本信息。
 - 包内包含 `LICENSE`（本仓库 MIT）、`LICENSE.nginx`、`LICENSE.openssl`。
+- nginx-tests：`test.yml` 按 `bases.tsv` 展开全部 `ready` 组合，在对应 `openeuler-nginx-test-env` 镜像中运行；运行前刷新 `nginx-tests` 的 `master`（失败时使用镜像内副本），以普通用户 `nobody` 逐个文件运行（单文件超时 300 秒，最多 2 并发）；失败文件、失败断言或通过文件数低于 300 视为失败；`ci.yml` 仅报告，`rc.yml` / `release.yml` 发布前作为门禁。
+- 发布：每个二进制包与每个测试报告包分别配同名 `.sha256`，不生成 `SHA256SUMS`；说明正文与各组合 `REPORT.md` 由 `test_report.py` 生成，包含测试方式、四组合明细与 Actions 运行链接；正式 Release 的 SLSA provenance `subject-path` 仅包含 `dist/*.tar.gz`（4 个二进制包）；已存在 tag 时覆盖上传并更新说明，同时清理旧版遗留的 `SHA256SUMS` 和合并 TAP 包。
 - 目前文档中公开的可用 glibc 基线为 2.34（openEuler 22.03 LTS SP4）与 2.38（openEuler 24.03 LTS SP4）；`config/bases.tsv` 中的 `planned` 行不展示在 README 中。
 
 ## 修改与提交
 
-- 修改后至少执行：YAML 解析检查、`python3 scripts/matrix.py` 本地输出验证、`bash -n scripts/build.sh scripts/verify.sh`。
+- 修改后至少执行：YAML 解析检查、`python3 scripts/matrix.py` 本地输出验证、`bash -n scripts/build.sh scripts/verify.sh`；改动 Python 脚本时执行 `python3 -m py_compile scripts/*.py`。
 - 影响参数、命名或行为的代码改动需要同步更新 README。
 - 提交或推送前先向用户汇报改动内容并等待确认。

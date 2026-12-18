@@ -92,7 +92,7 @@ ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-x86_64
 - 镜像包含编译工具链（gcc、binutils、perl 以及 pcre2/zlib/glibc/libxcrypt 的 devel 包、git、gnupg2 等）。OpenSSL 在 nginx 构建阶段从源码编译并嵌入二进制。
 - 镜像构建时检查 `pcre2 / zlib / libcrypt / glibc` 的 `.a` 静态归档是否存在；在 openEuler 中这些文件由 `*-devel` 包提供。
 
-`image.yml` 在 push 到 `main` 且改动 `docker/Dockerfile.toolchain`、`config/bases.tsv`、`scripts/matrix.py` 或 `.github/workflows/image.yml` 时自动运行；也可通过 `workflow_dispatch` 手动触发，并按 `glibc_base` 与 `arch` 筛选。`config/bases.tsv` 记录当前可构建的 openEuler 版本与 glibc 基线。
+`image.yml` 在 push 到 `main` 且改动 `docker/Dockerfile.toolchain`、`config/bases.tsv`、`scripts/matrix.py` 或 `.github/workflows/image.yml` 时自动运行；也可通过 `workflow_dispatch` 手动触发，并按 `glibc_base` 与 `arch` 筛选。`glibc_base` 为下拉选择：`all`（`ready` 行与预构建的 `planned` 行）、`2.28`、`2.34`、`2.38`；`arch` 为下拉选择：`all`、`arm64`、`x86_64`。`config/bases.tsv` 记录当前可构建的 openEuler 版本与 glibc 基线。
 
 ### 测试环境镜像（openeuler-nginx-test-env）
 
@@ -238,7 +238,7 @@ RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease
 | --- | --- | --- |
 | `nginx_version` | `1.30.9` | 必填，nginx 版本 |
 | `openssl_version` | `3.5.10` | 必填，OpenSSL 版本 |
-| `profile` | `standard` | 模块档位 |
+| `profile` | `standard` | 模块档位，下拉选择：`minimal`、`standard`、`full` |
 
 工作流执行：
 

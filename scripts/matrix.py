@@ -32,9 +32,10 @@ def load_rows(path):
     return rows
 
 
-def expand(rows, glibc, arch, owner):
+def expand(rows, glibc, arch, owner, include_planned=False):
     if glibc == "all":
-        selected = [r for r in rows if r["status"] == "ready"]
+        selected = [r for r in rows if r["status"] == "ready"
+                    or (include_planned and r["status"] == "planned")]
     else:
         selected = [r for r in rows if r["glibc"] == glibc]
     if not selected:
@@ -71,10 +72,13 @@ def main():
     ap.add_argument("--arch", default="all")
     ap.add_argument("--owner", required=True)
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
+    ap.add_argument("--include-planned", action="store_true",
+                    help="include planned rows in the all matrix (toolchain image prebuilds)")
     args = ap.parse_args()
 
     rows = load_rows(args.config)
-    matrix = expand(rows, args.glibc, args.arch, args.owner)
+    matrix = expand(rows, args.glibc, args.arch, args.owner,
+                    include_planned=args.include_planned)
     if args.kind == "nginx":
         for item in matrix:
             item.pop("tag")

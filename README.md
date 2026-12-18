@@ -125,7 +125,7 @@ ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-x86_64
 | --- | --- | --- |
 | `nginx_version` | `1.30.9` | nginx 版本（对应 nginx.org/download 的 tag） |
 | `openssl_version` | `3.5.10` | OpenSSL 版本（对应 OpenSSL GitHub Releases 的 tag） |
-| `glibc_base` | `all` | 下拉选择：`all`（`config/bases.tsv` 中全部 `ready` 行）、`2.34`、`2.38` |
+| `glibc_base` | `all` | 下拉选择：`all`（`config/bases.tsv` 中全部 `ready` 行）、`2.28`、`2.34`、`2.38`；`2.28` 用于手动验证，`all` 不包含该行 |
 | `profile` | `standard` | 下拉选择：`minimal`、`standard`、`full` |
 | `arch` | `all` | 下拉选择：`all`（两种架构）、`arm64`、`x86_64` |
 | `strip` | `true` | 是否 strip 二进制；取消勾选可保留符号信息 |

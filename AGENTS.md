@@ -83,7 +83,7 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - 包内包含 `LICENSE`（本仓库 MIT）、`LICENSE.nginx`、`LICENSE.openssl`。
 - nginx-tests：`test.yml` 按 `bases.tsv` 展开全部 `ready` 组合，在对应 `openeuler-nginx-test-env` 镜像中运行；运行前刷新 `nginx-tests` 的 `master`（失败时使用镜像内副本），以普通用户 `nobody` 逐个文件运行（单文件超时 300 秒，最多 2 并发）；失败文件、失败断言或通过文件数低于 300 视为失败；`ci.yml` 仅报告，`rc.yml` / `release.yml` 发布前作为门禁。
 - 发布：每个二进制包与每个测试报告包分别配同名 `.sha256`，不生成 `SHA256SUMS`；说明正文与各组合 `REPORT.md` 由 `test_report.py` 生成，包含测试方式、四组合明细与 Actions 运行链接；正式 Release 的 SLSA provenance `subject-path` 仅包含 `dist/*.tar.gz`（4 个二进制包）；已存在 tag 时覆盖上传并更新说明，同时清理旧版遗留的 `SHA256SUMS` 和合并 TAP 包。
-- 目前文档中公开的可用 glibc 基线为 2.34（openEuler 22.03 LTS SP4）与 2.38（openEuler 24.03 LTS SP4）；`config/bases.tsv` 中的 `planned` 行不展示在 README 中。
+- 目前作为公开支持基线展示的 glibc 为 2.34（openEuler 22.03 LTS SP4）与 2.38（openEuler 24.03 LTS SP4）；`config/bases.tsv` 中的 `planned` 行（2.28）可用于工具链预构建和手动构建验证，不进入 `all` 的发布矩阵。
 - `image.yml` 使用 `matrix.py --include-planned`，会把 `planned` 行（当前为 glibc 2.28）的工具链镜像一并预构建；`build.yml` / `testenv.yml` / `rc.yml` / `release.yml` 的 `all` 仍只包含 `ready` 行，`planned` 行仅可按 glibc 值显式选择。
 
 ## 修改与提交

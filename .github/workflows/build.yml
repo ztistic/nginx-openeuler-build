@@ -23,9 +23,9 @@ on:
         description: OpenSSL version
         default: "3.5.10"
       glibc_base:
-        description: "glibc base: all (every ready row) | 2.34 | 2.38"
+        description: "glibc base: all (every ready row) | 2.28 | 2.34 | 2.38"
         type: choice
-        options: [all, "2.34", "2.38"]
+        options: [all, "2.28", "2.34", "2.38"]
         default: "all"
       profile:
         description: "module profile"

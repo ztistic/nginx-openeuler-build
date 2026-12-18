@@ -55,7 +55,7 @@ jobs:
     name: ${{ matrix.tag }}
     needs: matrix
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

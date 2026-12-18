@@ -15,23 +15,27 @@ ARG NGINX_TESTS_REF=master
 # perl-Test-Harness, Test::More from perl-Test-Simple. IO::Socket::SSL and
 # Net::SSLeay cover the TLS tests, IO::Compress the gzip ones, JSON::PP the
 # few tests that parse JSON.
+# openEuler 20.03's update repository has very large metadata and downloads at
+# only a few kilobytes per second from GitHub runners. Its test packages come
+# from the OS, everything and EPOL repositories; skip the update repository for
+# that release only, and keep all repositories for the other releases.
+# perl-FCGI lives in the everything repository. It is not enabled by default,
+# so this is best effort: the 15 fastcgi tests skip when it is absent, and the
+# build still succeeds. The log records whether it was installed.
 RUN set -eux; \
+    repo_args=""; \
+    case "$OE_RELEASE" in 20.03*) repo_args="--disablerepo=update" ;; esac; \
     dnf install -y --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
       --setopt=max_parallel_downloads=10 \
       --disablerepo='*debuginfo*' --disablerepo='*source*' \
+      $repo_args \
       perl perl-Test-Harness perl-Test-Simple \
       perl-IO-Socket-SSL perl-Net-SSLeay \
       perl-JSON-PP perl-IO-Compress \
       git curl ca-certificates tar gzip \
       procps-ng findutils which diffutils; \
-    dnf clean all; \
-    rm -rf /var/cache/dnf /var/cache/yum
-
-# perl-FCGI lives in the everything repository. It is not enabled by default,
-# so this is best effort: the 15 fastcgi tests skip when it is absent, and the
-# build still succeeds. The log records whether it was installed.
-RUN set -eux; \
     if dnf install -y --enablerepo='*everything*' --setopt=install_weak_deps=False \
+         $repo_args \
          --setopt=tsflags=nodocs perl-FCGI; then \
       echo 'perl-FCGI installed'; \
     else \

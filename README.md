@@ -25,10 +25,11 @@ glibc 采用动态链接，产物依赖目标系统的 glibc 版本，存在对�
 
 ## glibc 基线与架构
 
-每次发布按 **glibc 基线 × 架构** 各提供一份包：glibc 基线 2.34 / 2.38，架构 arm64 / x86_64。选择时参考目标系统的最低 glibc 版本：
+每次发布按 **glibc 基线 × 架构** 各提供一份包：glibc 基线 2.28 / 2.34 / 2.38，架构 arm64 / x86_64。选择时参考目标系统的最低 glibc 版本：
 
 | glibc 基线 | 构建基座 | 适用环境（glibc ≥ 基线） |
 | --- | --- | --- |
+| **2.28** | openEuler 20.03 LTS SP4 | openEuler 20.03 LTS 及基于该版本的衍生发行版 |
 | **2.34** | openEuler 22.03 LTS SP4 | openEuler 22.03 LTS 及基于该版本的衍生发行版 |
 | **2.38** | openEuler 24.03 LTS SP4 | openEuler 24.03 LTS 及基于该版本的衍生发行版 |
 
@@ -81,6 +82,8 @@ curl http://127.0.0.1:8080/                        # 检查 HTTP 响应
 构建环境镜像发布在 GHCR 上（公开）：
 
 ```text
+ghcr.io/<owner>/openeuler-nginx-build-env:20.03-lts-glibc2.28-arm64
+ghcr.io/<owner>/openeuler-nginx-build-env:20.03-lts-glibc2.28-x86_64
 ghcr.io/<owner>/openeuler-nginx-build-env:22.03-lts-glibc2.34-arm64
 ghcr.io/<owner>/openeuler-nginx-build-env:22.03-lts-glibc2.34-x86_64
 ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-arm64
@@ -88,17 +91,19 @@ ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-x86_64
 ```
 
 - tag 组成为 `<openEuler LTS 版本线>-glibc<glibc 基线>-<架构>`；每个 tag 对应单一平台，不设 `latest`。
-- tag 使用 LTS 版本线（如 `24.03-lts`），`FROM` 使用对应的 SP4 基础镜像（`openeuler/openeuler:22.03-lts-sp4` / `24.03-lts-sp4`）。`image.yml` 解析基础镜像 digest 并记录到镜像 label。
+- tag 使用 LTS 版本线（如 `24.03-lts`），`FROM` 使用对应的 SP4 基础镜像（如 `openeuler/openeuler:20.03-lts-sp4` / `22.03-lts-sp4` / `24.03-lts-sp4`）。`image.yml` 解析基础镜像 digest 并记录到镜像 label。
 - 镜像包含编译工具链（gcc、binutils、perl 以及 pcre2/zlib/glibc/libxcrypt 的 devel 包、git、gnupg2 等）。OpenSSL 在 nginx 构建阶段从源码编译并嵌入二进制。
 - 镜像构建时检查 `pcre2 / zlib / libcrypt / glibc` 的 `.a` 静态归档是否存在；在 openEuler 中这些文件由 `*-devel` 包提供。
 
-`image.yml` 在 push 到 `main` 且改动 `docker/Dockerfile.toolchain`、`config/bases.tsv`、`scripts/matrix.py` 或 `.github/workflows/image.yml` 时自动运行；也可通过 `workflow_dispatch` 手动触发，并按 `glibc_base` 与 `arch` 筛选。`glibc_base` 为下拉选择：`all`（`ready` 行与预构建的 `planned` 行）、`2.28`、`2.34`、`2.38`；`arch` 为下拉选择：`all`、`arm64`、`x86_64`。`config/bases.tsv` 记录当前可构建的 openEuler 版本与 glibc 基线。
+`image.yml` 在 push 到 `main` 且改动 `docker/Dockerfile.toolchain`、`config/bases.tsv`、`scripts/matrix.py` 或 `.github/workflows/image.yml` 时自动运行；也可通过 `workflow_dispatch` 手动触发，并按 `glibc_base` 与 `arch` 筛选。`glibc_base` 为下拉选择：`all`（当前全部 `ready` 行，包含 `2.28`）、`2.28`、`2.34`、`2.38`；`arch` 为下拉选择：`all`、`arm64`、`x86_64`。`config/bases.tsv` 记录当前可构建的 openEuler 版本与 glibc 基线。
 
 ### 测试环境镜像（openeuler-nginx-test-env）
 
 `openeuler-nginx-test-env` 提供运行 nginx-tests 测试套件的环境，tag 与构建环境镜像一致：
 
 ```text
+ghcr.io/<owner>/openeuler-nginx-test-env:20.03-lts-glibc2.28-arm64
+ghcr.io/<owner>/openeuler-nginx-test-env:20.03-lts-glibc2.28-x86_64
 ghcr.io/<owner>/openeuler-nginx-test-env:22.03-lts-glibc2.34-arm64
 ghcr.io/<owner>/openeuler-nginx-test-env:22.03-lts-glibc2.34-x86_64
 ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-arm64
@@ -107,7 +112,7 @@ ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-x86_64
 
 - 镜像包含 Perl 测试栈（`prove`、`Test::More`、`TAP::Harness`、`IO::Socket::SSL`、`Net::SSLeay`、`JSON::PP`、`IO::Compress` 等）与 `nginx/nginx-tests` 源码；镜像内克隆的源码提交记录在 `/opt/nginx-tests/COMMIT`。
 - 镜像构建时校验上述核心模块可用；`perl-FCGI` 来自 everything 仓库，采用尽力安装，缺失时镜像仍可构建，对应的 fastcgi 测试会跳过。
-- 由 `testenv.yml` 构建：push 到 `main` 且改动 `docker/Dockerfile.testenv`、`config/bases.tsv`、`scripts/matrix.py` 或 `.github/workflows/testenv.yml` 时自动运行；也可通过 `workflow_dispatch` 手动触发，并按 `glibc_base` 与 `arch` 筛选。`glibc_base` 为下拉选择：`all`（`ready` 行）、`2.28`、`2.34`、`2.38`；`arch` 为下拉选择：`all`、`arm64`、`x86_64`。`2.28` 用于手动验证，`all` 不包含该行。
+- 由 `testenv.yml` 构建：push 到 `main` 且改动 `docker/Dockerfile.testenv`、`config/bases.tsv`、`scripts/matrix.py` 或 `.github/workflows/testenv.yml` 时自动运行；也可通过 `workflow_dispatch` 手动触发，并按 `glibc_base` 与 `arch` 筛选。`glibc_base` 为下拉选择：`all`（当前全部 `ready` 行，包含 `2.28`）、`2.28`、`2.34`、`2.38`；`arch` 为下拉选择：`all`、`arm64`、`x86_64`。
 
 ## 构建
 
@@ -125,7 +130,7 @@ ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-x86_64
 | --- | --- | --- |
 | `nginx_version` | `1.30.9` | nginx 版本（对应 nginx.org/download 的 tag） |
 | `openssl_version` | `3.5.10` | OpenSSL 版本（对应 OpenSSL GitHub Releases 的 tag） |
-| `glibc_base` | `all` | 下拉选择：`all`（`config/bases.tsv` 中全部 `ready` 行）、`2.28`、`2.34`、`2.38`；`2.28` 用于手动验证，`all` 不包含该行 |
+| `glibc_base` | `all` | 下拉选择：`all`（`config/bases.tsv` 中全部 `ready` 行，包含 `2.28`）、`2.28`、`2.34`、`2.38` |
 | `profile` | `standard` | 下拉选择：`minimal`、`standard`、`full` |
 | `arch` | `all` | 下拉选择：`all`（两种架构）、`arm64`、`x86_64` |
 | `strip` | `true` | 是否 strip 二进制；取消勾选可保留符号信息 |
@@ -207,7 +212,7 @@ docker build -f docker/Dockerfile.toolchain \
 
 - Release/RC 说明正文包含版本与构建信息、下载与校验命令、测试使用方式（测试套件及 commit、测试环境镜像、被测对象、执行方式）、各组合的文件与断言统计、Actions 运行链接；
 - 每个组合生成一个 `REPORT.md`，与全部 `.tap`、`status.tsv`、`metadata.env` 一起打包为 `tests-report-nginx-<nginx版本>-openssl<OpenSSL版本>-glibc<glibc基线>-linux-<架构>.tar.gz`；压缩包顶层目录与压缩包同名（去掉 `.tar.gz`），不含 `./` 条目；
-- 每个测试报告包生成同名 `.tar.gz.sha256` 校验文件；发布资产共包含 4 个二进制包及其 `.sha256`、4 个测试报告包及其 `.sha256`。
+- 每个测试报告包生成同名 `.tar.gz.sha256` 校验文件；发布资产包含全部 `ready` 组合（当前 6 个）的二进制包及其 `.sha256`，以及对应的测试报告包及其 `.sha256`。
 
 ## 上游版本检测与 RC 构建
 
@@ -226,9 +231,9 @@ docker build -f docker/Dockerfile.toolchain \
 | `nginx_version` | 空 | 覆盖检测到的 nginx Stable 版本 |
 | `openssl_version` | 空 | 覆盖检测到的 OpenSSL LTS 版本 |
 
-RC 固定使用 `glibc_base=all`、`arch=all`、`profile=standard`、`strip=true`。发布前在全部四个组合上运行 nginx-tests；任一组合失败则不发布，构建产物保留在本次 Actions 运行的 artifacts 中。
+RC 固定使用 `glibc_base=all`、`arch=all`、`profile=standard`、`strip=true`。发布前在全部 `ready` 组合（当前 6 个）上运行 nginx-tests；任一组合失败则不发布，构建产物保留在本次 Actions 运行的 artifacts 中。
 
-RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease 形式发布，说明正文带预发布提示，资产按上述格式附带 4 个二进制包与 4 个测试报告包及各自的 `.sha256`。已存在同名 tag 时默认跳过构建；手动触发时用 `force` 可强制重建，指定 `nginx_version` 或 `openssl_version` 也会按指定版本重建并覆盖发布。
+RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease 形式发布，说明正文带预发布提示，资产按上述格式附带全部 `ready` 组合（当前 6 个）的二进制包与测试报告包及各自的 `.sha256`。已存在同名 tag 时默认跳过构建；手动触发时用 `force` 可强制重建，指定 `nginx_version` 或 `openssl_version` 也会按指定版本重建并覆盖发布。
 
 ## 发布正式版本
 
@@ -244,9 +249,9 @@ RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease
 
 1. `build`：以 `glibc_base=all`、`arch=all`、`strip=true` 调用 `build.yml` 构建全部组合；
 2. `test`：调用 `test.yml` 运行全部组合的 nginx-tests，失败则不发布；
-3. `publish`：校验二进制包 `.sha256`，生成说明正文与各组合的 `REPORT.md`，打包 `tests-report-nginx-...tar.gz` 及其 `.sha256`；对 `dist/*.tar.gz`（4 个二进制包）生成 SLSA provenance attestation；发布 tag `nginx-<nginx版本>-openssl-<openssl版本>`，标题为 `nginx <版本> + OpenSSL <版本> (portable, openEuler)`。
+3. `publish`：校验二进制包 `.sha256`，生成说明正文与各组合的 `REPORT.md`，打包 `tests-report-nginx-...tar.gz` 及其 `.sha256`；对 `dist/*.tar.gz`（全部 `ready` 组合的二进制包，当前 6 个）生成 SLSA provenance attestation；发布 tag `nginx-<nginx版本>-openssl-<openssl版本>`，标题为 `nginx <版本> + OpenSSL <版本> (portable, openEuler)`。
 
-Release/RC 页面正文由 `test_report.py` 生成，包含版本与构建信息、下载与校验命令、测试使用方式、四个组合的测试明细表与 Actions 运行链接。已存在同名 Release 时覆盖上传资产并更新正文。
+Release/RC 页面正文由 `test_report.py` 生成，包含版本与构建信息、下载与校验命令、测试使用方式、全部 `ready` 组合（当前 6 个）的测试明细表与 Actions 运行链接。已存在同名 Release 时覆盖上传资产并更新正文。
 
 OpenSSL 静态链接在二进制中，其版本随新的构建产物更新，与系统 `openssl-libs` 的版本相互独立。
 

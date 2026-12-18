@@ -107,7 +107,7 @@ ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-x86_64
 
 - 镜像包含 Perl 测试栈（`prove`、`Test::More`、`TAP::Harness`、`IO::Socket::SSL`、`Net::SSLeay`、`JSON::PP`、`IO::Compress` 等）与 `nginx/nginx-tests` 源码；镜像内克隆的源码提交记录在 `/opt/nginx-tests/COMMIT`。
 - 镜像构建时校验上述核心模块可用；`perl-FCGI` 来自 everything 仓库，采用尽力安装，缺失时镜像仍可构建，对应的 fastcgi 测试会跳过。
-- 由 `testenv.yml` 构建：push 到 `main` 且改动 `docker/Dockerfile.testenv`、`config/bases.tsv`、`scripts/matrix.py` 或 `.github/workflows/testenv.yml` 时自动运行；也可通过 `workflow_dispatch` 手动触发，并按 `glibc_base` 与 `arch` 筛选。
+- 由 `testenv.yml` 构建：push 到 `main` 且改动 `docker/Dockerfile.testenv`、`config/bases.tsv`、`scripts/matrix.py` 或 `.github/workflows/testenv.yml` 时自动运行；也可通过 `workflow_dispatch` 手动触发，并按 `glibc_base` 与 `arch` 筛选。`glibc_base` 为下拉选择：`all`（`ready` 行）、`2.28`、`2.34`、`2.38`；`arch` 为下拉选择：`all`、`arm64`、`x86_64`。`2.28` 用于手动验证，`all` 不包含该行。
 
 ## 构建
 

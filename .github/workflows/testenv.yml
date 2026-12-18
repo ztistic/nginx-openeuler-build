@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       glibc_base:
-        description: "glibc base: all (ready rows) | 2.34 | 2.38"
+        description: "glibc base: all (ready rows) | 2.28 | 2.34 | 2.38"
         type: choice
-        options: [all, "2.34", "2.38"]
+        options: [all, "2.28", "2.34", "2.38"]
         default: "all"
       arch:
         description: "architecture: all | arm64 | x86_64"

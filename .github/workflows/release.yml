@@ -121,10 +121,12 @@ jobs:
               fi
             done
             gh release upload "$tag" dist/* report/* --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
+              --title "nginx ${NGINX_VERSION} + OpenSSL ${OPENSSL_VERSION}" \
+              --notes-file release-notes.md
           else
             gh release create "$tag" dist/* report/* \
               --repo "$GITHUB_REPOSITORY" \
-              --title "nginx ${NGINX_VERSION} + OpenSSL ${OPENSSL_VERSION} (portable, openEuler)" \
+              --title "nginx ${NGINX_VERSION} + OpenSSL ${OPENSSL_VERSION}" \
               --notes-file release-notes.md
           fi

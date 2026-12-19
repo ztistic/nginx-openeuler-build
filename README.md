@@ -152,36 +152,6 @@ ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-x86_64
 - **smoke**：在 openEuler 24.03 LTS SP4、glibc 2.38、arm64 的工具链镜像中，以 `full` profile 构建 nginx 1.30.9 + OpenSSL 3.5.10 的冒烟产物，并执行运行时冒烟测试；产物上传为 `smoke-nginx-arm64`。
 - **nginx-tests**：调用 `test.yml`，以 `report_only: true` 对上述产物（glibc 2.38、arm64）运行 nginx-tests，测试失败不阻断 CI。
 
-### 自行构建步骤（Fork 后运行 Actions）
-
-1. Fork 本仓库；
-2. 手动运行 **Build toolchain images**（`image.yml`），构建自己名下的工具链镜像；
-3. 如需运行 RC 或 Release，手动运行 **Build test images**（`testenv.yml`）构建测试环境镜像；
-4. 手动运行 **Build nginx**（`build.yml`），填写版本、glibc 基线、架构、模块档位等参数；
-5. 在 Actions 的 artifacts 中获取产物，或运行 **Release** 工作流发布。
-
-### 本地构建
-
-需要容器运行时；构建 arm64 产物需要原生 ARM 主机或支持 binfmt/QEMU 的环境：
-
-```bash
-docker run --rm \
-  -v "$PWD:/src:ro" -v "$PWD/out:/out" -v "$PWD/build:/build" \
-  -e NGINX_VERSION=1.30.9 -e OPENSSL_VERSION=3.5.10 \
-  -e GLIBC_BASE=2.34 -e PROFILE=standard -e SRC_REPO=/src \
-  ghcr.io/<owner>/openeuler-nginx-build-env:22.03-lts-glibc2.34-<arch> \
-  bash /src/scripts/build.sh
-```
-
-从源码构建工具链镜像：
-
-```bash
-docker build -f docker/Dockerfile.toolchain \
-  --build-arg BASE_IMAGE=openeuler/openeuler:24.03-lts-sp4 \
-  --build-arg GLIBC_BASE=2.38 --build-arg OE_RELEASE=24.03-lts \
-  -t openeuler-nginx-build-env:local .
-```
-
 ## 验证
 
 ### 源码与二进制检查
@@ -249,7 +219,7 @@ RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease
 
 1. `build`：以 `glibc_base=all`、`arch=all`、`strip=true` 调用 `build.yml` 构建全部组合；
 2. `test`：调用 `test.yml` 运行全部组合的 nginx-tests，失败则不发布；
-3. `publish`：校验二进制包 `.sha256`，生成说明正文与各组合的 `REPORT.md`，打包 `tests-report-nginx-...tar.gz` 及其 `.sha256`；对 `dist/*.tar.gz`（全部 `ready` 组合的二进制包，当前 6 个）生成 SLSA provenance attestation；发布 tag `nginx-<nginx版本>-openssl-<openssl版本>`，标题为 `nginx <版本> + OpenSSL <版本> (portable, openEuler)`。
+3. `publish`：校验二进制包 `.sha256`，生成说明正文与各组合的 `REPORT.md`，打包 `tests-report-nginx-...tar.gz` 及其 `.sha256`；对 `dist/*.tar.gz`（全部 `ready` 组合的二进制包，当前 6 个）生成 SLSA provenance attestation；发布 tag `nginx-<nginx版本>-openssl-<openssl版本>`，标题为 `nginx <版本> + OpenSSL <版本>`。
 
 Release/RC 页面正文由 `test_report.py` 生成，包含版本与构建信息、下载与校验命令、测试使用方式、全部 `ready` 组合（当前 6 个）的测试明细表与 Actions 运行链接。已存在同名 Release 时覆盖上传资产并更新正文。
 

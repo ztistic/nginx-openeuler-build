@@ -67,8 +67,8 @@ README 及面向用户的文档应中立、客观、事实导向，正向描述�
 - `.github/workflows/build.yml`：nginx 构建（可被 `release.yml` / `rc.yml` 调用）；
 - `.github/workflows/ci.yml`：PR / push 冒烟构建，nginx-tests 以仅报告模式运行；
 - `.github/workflows/test.yml`：可复用的 nginx-tests 测试工作流，RC / Release 发布前对全部构建组合运行并作为门禁；
-- `.github/workflows/rc.yml`：每日检测上游版本，构建并运行测试后发布预发布版本；说明正文由 `test_report.py` 生成，资产包含二进制包与分组合 TAP 报告；
-- `.github/workflows/release.yml`：构建并测试后发布正式 Release（含逐产物 `.sha256`、SLSA 溯源与分组合 TAP 日志资产）。
+- `.github/workflows/rc.yml`：手动触发的预发布构建：检测（或指定）上游版本，构建并运行测试后发布预发布版本；说明正文由 `test_report.py` 生成，资产包含二进制包与分组合 TAP 报告；
+- `.github/workflows/release.yml`：每日检测上游版本（可手动触发，手动触发强制重建），构建并测试后发布正式 Release（含逐产物 `.sha256`、SLSA 溯源与分组合 TAP 日志资产）。
 
 不要在工作流中重复硬编码镜像映射，应通过 `matrix.py` 读取 `bases.tsv`。
 

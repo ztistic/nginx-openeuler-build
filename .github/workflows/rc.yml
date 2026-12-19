@@ -1,16 +1,11 @@
 name: RC build
 run-name: "RC build: nginx=${{ inputs.nginx_version || 'auto' }} openssl=${{ inputs.openssl_version || 'auto' }} force=${{ inputs.force || false }}"
 
-# Daily check of the upstream nginx Stable and OpenSSL LTS versions. When the
-# detected version pair has no RC yet, the workflow builds all combinations,
-# runs the full nginx-tests gate and publishes a prerelease. Stable releases
-# stay manual: this workflow never publishes a non-prerelease release.
+# Manual RC build. Detects (or takes as input) an nginx Stable + OpenSSL LTS
+# version pair, builds all combinations, runs the full nginx-tests gate and
+# publishes a prerelease. Stable releases are published by release.yml.
 
 on:
-  schedule:
-    # 17:24 UTC = 01:24 Asia/Shanghai. Cron runs in UTC; the minute is offset
-    # from the hour because runs queued exactly on the hour are often delayed.
-    - cron: "24 17 * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -41,7 +36,7 @@ jobs:
       should_build:    ${{ steps.detect.outputs.should_build }}
       nginx_version:   ${{ steps.detect.outputs.nginx_version }}
       openssl_version: ${{ steps.detect.outputs.openssl_version }}
-      rc_tag:          ${{ steps.detect.outputs.rc_tag }}
+      tag:             ${{ steps.detect.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
 
@@ -68,7 +63,7 @@ jobs:
             echo "| --- | --- |"
             echo "| nginx | ${{ steps.detect.outputs.nginx_version }} |"
             echo "| OpenSSL | ${{ steps.detect.outputs.openssl_version }} |"
-            echo "| rc tag | ${{ steps.detect.outputs.rc_tag }} |"
+            echo "| tag | ${{ steps.detect.outputs.tag }} |"
             echo "| build | ${{ steps.detect.outputs.should_build }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -155,7 +150,7 @@ jobs:
       - name: Create prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.check.outputs.rc_tag }}
+          TAG: ${{ needs.check.outputs.tag }}
           NGINX_VERSION: ${{ needs.check.outputs.nginx_version }}
           OPENSSL_VERSION: ${{ needs.check.outputs.openssl_version }}
         run: |

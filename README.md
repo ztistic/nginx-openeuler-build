@@ -6,7 +6,7 @@
 
 1. **工具链镜像**：`image.yml` 以 openEuler 官方镜像为基础安装编译依赖，构建 `openeuler-nginx-build-env` 并推送到 GHCR；
 2. **nginx 构建**：`build.yml` 按 glibc 基线 × 架构展开矩阵，`arm64` 使用 `ubuntu-24.04-arm`、`x86_64` 使用 `ubuntu-24.04` 的 runner，在对应的工具链镜像中编译、验证并打包；
-3. **测试与发布**：`test.yml` 在 `openeuler-nginx-test-env` 镜像中对每个产物运行 nginx-tests；`rc.yml` 每日检测上游版本并自动构建、测试、发布预发布版本，`release.yml` 手动发布正式版本。任一组合的测试失败时不发布。
+3. **测试与发布**：`test.yml` 在 `openeuler-nginx-test-env` 镜像中对每个产物运行 nginx-tests；`release.yml` 每日检测上游版本并自动构建、测试、发布正式版本，`rc.yml` 手动发布预发布版本。任一组合的测试失败时不发布。
 
 产物解压后由普通用户权限运行，全部运行时路径基于 `-p` 前缀。
 
@@ -185,9 +185,9 @@ ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-x86_64
 - 每个组合生成一个 `REPORT.md`，与该组合的全部 `.tap`、`status.tsv`、`metadata.env` 一起打包为 `tests-report-nginx-<nginx版本>-openssl<OpenSSL版本>-glibc<glibc基线>-linux-<架构>.tar.gz`；压缩包顶层目录与压缩包同名（去掉 `.tar.gz`）；
 - 每个测试报告包生成同名 `.tar.gz.sha256` 校验文件；发布资产包含全部 `ready` 组合（当前 6 个）的二进制包及其 `.sha256`，以及对应的测试报告包及其 `.sha256`。
 
-## 上游版本检测与 RC 构建
+## 上游版本检测与正式版发布
 
-`rc.yml` 每日 UTC 17:24（北京时间 01:24）检查上游版本，检测到尚未发布过 RC 的版本组合时构建、运行 nginx-tests 并发布预发布版本（prerelease）。
+`release.yml` 每日 UTC 17:24（北京时间 01:24）检测上游版本；检测到尚未发布过正式版的版本组合时，自动构建、运行 nginx-tests 并发布正式 Release。也可在 Actions 页面手动运行 **Release**。
 
 | 来源 | 取用规则 |
 | --- | --- |
@@ -198,33 +198,36 @@ ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-x86_64
 
 | 输入 | 默认值 | 说明 |
 | --- | --- | --- |
+| `nginx_version` | 空 | 覆盖检测到的 nginx Stable 版本 |
+| `openssl_version` | 空 | 覆盖检测到的 OpenSSL LTS 版本 |
+| `profile` | `standard` | 模块档位，下拉选择：`minimal`、`standard`、`full` |
+
+定时触发使用检测到的版本与 `standard` profile，已存在同名 tag 时跳过；手动触发时无论同名 Release 是否已存在都会重建并覆盖发布（版本留空则使用检测值）。
+
+工作流按顺序执行：
+
+1. `check`：检测上游版本，判断是否需要构建；
+2. `build`：以 `glibc_base=all`、`arch=all`、`strip=true` 调用 `build.yml` 构建全部组合；
+3. `test`：调用 `test.yml` 运行全部组合的 nginx-tests，任一组合失败则不发布；
+4. `publish`：校验二进制包 `.sha256`，生成说明正文与各组合的 `REPORT.md`，打包测试报告包及其 `.sha256`；对 `dist/*.tar.gz`（全部 `ready` 组合的二进制包，当前 6 个）生成 SLSA provenance attestation；发布 tag `nginx-<nginx版本>-openssl-<openssl版本>`，标题为 `nginx <版本> + OpenSSL <版本>`。
+
+Release 页面正文由 `test_report.py` 生成，包含版本与构建信息、下载与校验命令、测试方式、全部 `ready` 组合的测试明细表与 Actions 运行链接。已存在同名 Release 时覆盖上传资产并更新正文，同时清理旧版遗留的 `SHA256SUMS` 与合并 TAP 包。
+
+OpenSSL 静态链接在二进制中，其版本随构建产物更新，与目标系统安装的 `openssl-libs` 版本相互独立。
+
+## 预发布版本（RC）
+
+`rc.yml` 在 Actions 页面手动运行 **RC build**，用于以预发布（prerelease）形式提前发布检测到的或指定的版本组合。
+
+| 输入 | 默认值 | 说明 |
+| --- | --- | --- |
 | `force` | `false` | 即使 RC 已存在也重新构建并发布 |
 | `nginx_version` | 空 | 覆盖检测到的 nginx Stable 版本 |
 | `openssl_version` | 空 | 覆盖检测到的 OpenSSL LTS 版本 |
 
 RC 固定使用 `glibc_base=all`、`arch=all`、`profile=standard`、`strip=true`。发布前在全部 `ready` 组合（当前 6 个）上运行 nginx-tests；任一组合失败则不发布，构建产物保留在本次 Actions 运行的 artifacts 中。
 
-RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease 形式发布，说明正文带预发布提示，资产包含全部 `ready` 组合的二进制包与测试报告包及各自的 `.sha256`。已存在同名 tag 时默认跳过构建；手动触发时使用 `force` 或指定 `nginx_version` / `openssl_version` 会重新构建并覆盖发布。
-
-## 发布正式版本
-
-正式版本不随检测自动发布，在 Actions 页面手动运行 **Release**（`release.yml`）：
-
-| 输入 | 默认值 | 说明 |
-| --- | --- | --- |
-| `nginx_version` | `1.30.9` | 必填，nginx 版本 |
-| `openssl_version` | `3.5.10` | 必填，OpenSSL 版本 |
-| `profile` | `standard` | 模块档位，下拉选择：`minimal`、`standard`、`full` |
-
-工作流按顺序执行：
-
-1. `build`：以 `glibc_base=all`、`arch=all`、`strip=true` 调用 `build.yml` 构建全部组合；
-2. `test`：调用 `test.yml` 运行全部组合的 nginx-tests，任一组合失败则不发布；
-3. `publish`：校验二进制包 `.sha256`，生成说明正文与各组合的 `REPORT.md`，打包测试报告包及其 `.sha256`；对 `dist/*.tar.gz`（全部 `ready` 组合的二进制包，当前 6 个）生成 SLSA provenance attestation；发布 tag `nginx-<nginx版本>-openssl-<openssl版本>`，标题为 `nginx <版本> + OpenSSL <版本>`。
-
-Release/RC 页面正文由 `test_report.py` 生成，包含版本与构建信息、下载与校验命令、测试方式、全部 `ready` 组合的测试明细表与 Actions 运行链接。已存在同名 Release 时覆盖上传资产并更新正文，同时清理旧版遗留的 `SHA256SUMS` 与合并 TAP 包。
-
-OpenSSL 静态链接在二进制中，其版本随构建产物更新，与目标系统安装的 `openssl-libs` 版本相互独立。
+RC 的 tag 为 `nginx-<nginx版本>-openssl-<openssl版本>-rc`，以 prerelease 形式发布，说明正文由 `test_report.py` 生成并带预发布提示，资产包含全部 `ready` 组合的二进制包与测试报告包及各自的 `.sha256`。已存在同名 tag 时默认跳过构建；使用 `force` 或指定 `nginx_version` / `openssl_version` 会重新构建并覆盖发布。
 
 ## 非官方声明
 

@@ -6,7 +6,9 @@ Sources:
   OpenSSL - https://openssl-library.org/source/, the release table row marked [LTS]
 
 Both pages are parsed as HTML; an unexpected layout fails loudly instead of
-producing an empty version. The result is written to stdout in key=value
+producing an empty version. The tag under check is
+"nginx-<nginx>-openssl-<openssl>" plus TAG_SUFFIX ("-rc" by default, empty
+for the stable release flow). The result is written to stdout in key=value
 form, ready to be appended to $GITHUB_OUTPUT.
 """
 import json
@@ -99,10 +101,11 @@ def main():
 
     nginx_version = os.environ.get("NGINX_OVERRIDE") or detected_nginx
     openssl_version = os.environ.get("OPENSSL_OVERRIDE") or detected_openssl
-    tag = f"nginx-{nginx_version}-openssl-{openssl_version}-rc"
+    suffix = os.environ.get("TAG_SUFFIX", "-rc")
+    tag = f"nginx-{nginx_version}-openssl-{openssl_version}{suffix}"
     log(f"nginx stable: {nginx_version}")
     log(f"openssl LTS:  {openssl_version}")
-    log(f"rc tag:       {tag}")
+    log(f"tag:          {tag}")
 
     # An override means the caller asked for this exact pair, so build it even
     # when the RC tag already exists; force does the same for the detected pair.
@@ -117,7 +120,7 @@ def main():
     print(f"should_build={str(should_build).lower()}")
     print(f"nginx_version={nginx_version}")
     print(f"openssl_version={openssl_version}")
-    print(f"rc_tag={tag}")
+    print(f"tag={tag}")
 
 
 if __name__ == "__main__":

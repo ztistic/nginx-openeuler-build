@@ -1,6 +1,11 @@
 name: Build toolchain images
 run-name: "Build toolchain images: glibc_base=${{ inputs.glibc_base || 'all' }} arch=${{ inputs.arch || 'all' }} event=${{ github.event_name }}"
 
+# Builds the openeuler-nginx-build-env toolchain images and pushes them to
+# GHCR: one single-platform image per (glibc base, architecture) combination
+# from config/bases.tsv. The base image digest is resolved before the build
+# and recorded in the image labels.
+
 on:
   workflow_call:
     inputs:
@@ -19,7 +24,8 @@ on:
         options: [all, arm64, x86_64]
         default: "all"
   push:
-    # Base images only change when the toolchain definition or its base moves.
+    # Rebuild the images only when the toolchain definition or the base
+    # mapping changes.
     branches: [main]
     paths:
       - docker/Dockerfile.toolchain

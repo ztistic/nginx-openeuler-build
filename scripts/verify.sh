@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
-# Static assertions on the produced binary, plus a runtime smoke test.
+# Verify a built nginx binary or an unpacked package.
+#
+#   binary  <path> <glibc-base> <arch>  Static assertions: architecture,
+#                                       PT_INTERP, glibc symbol floor, NEEDED
+#                                       whitelist and the embedded OpenSSL
+#                                       version reported by nginx -V.
+#   runtime <dir> [port]                Smoke test of an unpacked package:
+#                                       nginx -t, start on a loopback port,
+#                                       curl the index page, stop and confirm
+#                                       the process exited.
 set -euo pipefail
 
 log() { printf "  %s\n" "$*"; }

@@ -1,8 +1,9 @@
 name: nginx-tests
 
-# Reusable nginx-tests runner. The caller has already built the packages in the
-# same workflow run; this workflow downloads the matching package artifacts
-# and runs the upstream suite against each of them in the test image.
+# Reusable nginx-tests runner. The caller builds the packages earlier in the
+# same workflow run; this workflow downloads the matching package artifacts,
+# pins the test image digests, and runs the upstream suite against every
+# selected (glibc base, architecture) combination.
 
 on:
   workflow_call:
@@ -16,7 +17,7 @@ on:
         type: string
         required: true
       glibc_base:
-        description: "glibc base: all (every ready row) | 2.34 | 2.38"
+        description: "glibc base: all (every ready row) | 2.28 | 2.34 | 2.38"
         type: string
         required: false
         default: "all"

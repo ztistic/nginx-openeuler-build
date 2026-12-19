@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Detect the upstream versions this project should build and decide whether
-a build is needed.
+"""Detect the upstream versions to build and decide whether a build is needed.
 
 Sources:
   nginx   - https://nginx.org/en/download.html, the row labelled "Stable version"
   OpenSSL - https://openssl-library.org/source/, the release table row marked [LTS]
 
-Both pages are parsed as HTML, so an unexpected layout must fail loudly instead
-of silently producing no version. The output is written to stdout in
-key=value form, ready to be appended to $GITHUB_OUTPUT.
+Both pages are parsed as HTML; an unexpected layout fails loudly instead of
+producing an empty version. The result is written to stdout in key=value
+form, ready to be appended to $GITHUB_OUTPUT.
 """
 import json
 import os

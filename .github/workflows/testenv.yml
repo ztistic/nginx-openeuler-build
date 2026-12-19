@@ -1,9 +1,10 @@
 name: Build test images
 run-name: "Build test images: glibc_base=${{ inputs.glibc_base || 'all' }} arch=${{ inputs.arch || 'all' }} event=${{ github.event_name }}"
 
-# Builds openeuler-nginx-test-env: the runtime environment used to execute the
-# nginx-tests suite against the produced binaries. It carries the Perl test
-# stack and a pinned checkout of github.com/nginx/nginx-tests.
+# Builds openeuler-nginx-test-env: the environment that runs the nginx-tests
+# suite against the produced binaries. Each image carries the Perl test stack
+# and a checkout of github.com/nginx/nginx-tests with .git kept, so the test
+# job can refresh the suite to the latest master before running.
 
 on:
   workflow_dispatch:

@@ -1,6 +1,8 @@
-# Test environment for the nginx-tests suite.
-# One image per (openEuler release, architecture). It runs the prebuilt
-# nginx binary, so it needs no compiler and no static archives.
+# Test environment image for the nginx-tests suite.
+# One image per (openEuler release, architecture), with the same tag as the
+# toolchain image. It runs the prebuilt nginx binary, so it carries the Perl
+# test stack and the nginx-tests sources, but no compiler and no static
+# archives.
 ARG BASE_IMAGE=openeuler/openeuler:24.03-lts-sp4
 FROM ${BASE_IMAGE}
 

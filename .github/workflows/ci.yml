@@ -1,6 +1,10 @@
 name: CI
 run-name: "CI: smoke build, glibc=2.38 arm64 profile=full, event=${{ github.event_name }}"
 
+# Pull request and push smoke check: builds one package on the newest ready
+# toolchain (openEuler 24.03 LTS SP4, glibc 2.38, arm64, full profile), runs
+# the runtime smoke test, and executes nginx-tests in report-only mode.
+
 on:
   pull_request:
   push:

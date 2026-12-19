@@ -1,6 +1,10 @@
 name: Release
 run-name: "Release: nginx=${{ inputs.nginx_version }} openssl=${{ inputs.openssl_version }} profile=${{ inputs.profile }}"
 
+# Publishes a stable release: builds every ready combination, gates on the
+# full nginx-tests run, then publishes the packages, per-combination test
+# reports and SLSA provenance for the binary tarballs.
+
 on:
   workflow_dispatch:
     inputs:

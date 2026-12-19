@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Expand config/bases.tsv into a GitHub Actions matrix.
 
-Kept as a small, locally testable script instead of inline workflow bash so the
-matrix rules stay in one place and can be exercised without touching CI.
+bases.tsv is the single source of truth for the (glibc base, openEuler
+release, base image, status) mapping. This script turns it into the
+`include` list consumed by the image, testenv and nginx workflows, so the
+mapping rules live in one place and can be exercised locally without CI.
 """
 import argparse
 import json

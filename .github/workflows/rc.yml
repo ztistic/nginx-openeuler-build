@@ -1,9 +1,10 @@
 name: RC build
 run-name: "RC build: nginx=${{ inputs.nginx_version || 'auto' }} openssl=${{ inputs.openssl_version || 'auto' }} force=${{ inputs.force || false }}"
 
-# Daily check of the upstream versions, followed by a build and a prerelease
-# only when the version pair has no RC yet. The stable release flow stays
-# manual: this workflow never publishes a normal (non-prerelease) release.
+# Daily check of the upstream nginx Stable and OpenSSL LTS versions. When the
+# detected version pair has no RC yet, the workflow builds all combinations,
+# runs the full nginx-tests gate and publishes a prerelease. Stable releases
+# stay manual: this workflow never publishes a non-prerelease release.
 
 on:
   schedule:

@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# Build a relocatable nginx: glibc dynamic, everything else static, OpenSSL embedded.
-# Designed to run inside an openEuler container so the glibc symbol floor is fixed by the base image.
+# Build a relocatable nginx package inside an openEuler toolchain container.
+#
+# Linking strategy: glibc stays dynamic and the base image fixes its symbol
+# floor; pcre2, zlib and libcrypt link statically from the *-devel archives;
+# OpenSSL is compiled from source and embedded into the binary. The script
+# downloads and verifies the sources, compiles nginx, runs the static
+# assertions from verify.sh and packs the result with a per-package sha256
+# file.
 set -euo pipefail
 
 NGINX_VERSION="${NGINX_VERSION:?NGINX_VERSION is required}"

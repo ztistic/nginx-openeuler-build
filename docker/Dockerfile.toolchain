@@ -1,5 +1,5 @@
-# Build toolchain for relocatable nginx packages.
-# One image per (openEuler release, architecture). The base image fixes the
+# Toolchain image for building relocatable nginx packages.
+# One image per (openEuler release, architecture); the base image fixes the
 # glibc symbol floor of every nginx binary built inside it.
 ARG BASE_IMAGE=openeuler/openeuler:24.03-lts-sp4
 FROM ${BASE_IMAGE}

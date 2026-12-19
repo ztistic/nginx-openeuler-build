@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Build release notes and per-combination reports from nginx-tests TAP logs."""
+"""Generate release notes and per-combination reports from nginx-tests TAP logs.
+
+Reads the per-combination test artifacts (metadata.env, status.tsv and the
+.tap files), verifies that every ready combination from config/bases.tsv is
+present with zero failed files and zero failed assertions, then renders the
+release/RC notes and stages one report directory per combination, ready to
+be packed as tests-report-*.tar.gz assets.
+"""
 import argparse
 import pathlib
 import shutil

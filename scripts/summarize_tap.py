@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Summarise per-file TAP logs from nginx-tests into counts and a Markdown table.
 
-Each test file is run on its own and its combined output is written to
-<name>.tap; the exit status is recorded in status.tsv as "<name>\t<rc>".
-This script reads that directory and reports how many test files passed,
-failed or were skipped, how many assertions passed, failed or were skipped,
-and which files failed.
+Each test file runs on its own; its combined output goes to <name>.tap and
+its exit status is recorded in status.tsv as "<name>\t<rc>". This script
+reports how many test files and assertions passed, failed or were skipped,
+lists the failed files, and optionally enforces the release gate: non-zero
+exit when any file or assertion fails, or when fewer files pass than
+--min-passed-files.
 """
 import argparse
 import pathlib

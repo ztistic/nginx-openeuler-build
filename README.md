@@ -27,13 +27,13 @@ glibc 采用动态链接，产物依赖目标系统的 glibc 版本，存在对�
 
 每次发布按 **glibc 基线 × 架构** 各提供一份包：glibc 基线 2.28 / 2.34 / 2.38，架构 arm64 / x86_64，共 6 个组合。选择时参考目标系统的最低 glibc 版本：
 
-| glibc 基线 | 构建基座 | 适用环境（glibc ≥ 基线） |
-| --- | --- | --- |
-| **2.28** | openEuler 20.03 LTS SP4 | openEuler 20.03 LTS 及基于该版本的衍生发行版 |
-| **2.34** | openEuler 22.03 LTS SP4 | openEuler 22.03 LTS 及基于该版本的衍生发行版 |
-| **2.38** | openEuler 24.03 LTS SP4 | openEuler 24.03 LTS 及基于该版本的衍生发行版 |
+| glibc 基线 | 构建基座 |
+| --- | --- |
+| **2.28** | openEuler 20.03 LTS SP4 |
+| **2.34** | openEuler 22.03 LTS SP4 |
+| **2.38** | openEuler 24.03 LTS SP4 |
 
-产物适用于 glibc 版本不低于所选基线的 openEuler 系环境。
+产物的动态依赖仅包含 glibc 系列库，适用于 glibc 版本不低于所选基线的 Linux 环境；使用 musl 的发行版（如 Alpine）不适用。构建与测试基于上表的 openEuler 基座进行。
 
 ## 包名与校验
 
@@ -43,7 +43,7 @@ glibc 采用动态链接，产物依赖目标系统的 glibc 版本，存在对�
 nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64.tar.gz
 ```
 
-每个二进制包附带一个同名 `.tar.gz.sha256` 校验文件，内容为 `sha256sum` 原生输出的一行 `<hash>  <文件名>`；不生成汇总的 `SHA256SUMS`。例如：
+每个二进制包附带一个同名 `.tar.gz.sha256` 校验文件，内容为 `sha256sum` 原生输出的一行 `<hash>  <文件名>`。例如：
 
 ```text
 nginx-1.30.9-openssl3.5.10-glibc2.34-linux-arm64.tar.gz.sha256
@@ -90,7 +90,7 @@ ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-arm64
 ghcr.io/<owner>/openeuler-nginx-build-env:24.03-lts-glibc2.38-x86_64
 ```
 
-- tag 组成为 `<openEuler LTS 版本线>-glibc<glibc 基线>-<架构>`；每个 tag 对应单一平台，不设 `latest`。
+- tag 组成为 `<openEuler LTS 版本线>-glibc<glibc 基线>-<架构>`；每个 tag 对应单一平台。
 - tag 使用 LTS 版本线（如 `24.03-lts`），`FROM` 使用对应的 SP4 基础镜像（`openeuler/openeuler:20.03-lts-sp4` / `22.03-lts-sp4` / `24.03-lts-sp4`）。`image.yml` 在构建前解析基础镜像 digest，并记录到镜像 label。
 - 镜像包含编译工具链：gcc、make、binutils、perl、git、gnupg2，以及 pcre2 / zlib / glibc / libxcrypt 的 `-devel` 包。OpenSSL 不在镜像中，由 nginx 构建阶段从源码编译并嵌入二进制。
 - 镜像构建时检查 `pcre2 / zlib / libcrypt / glibc` 的 `.a` 静态归档存在；在 openEuler 中这些文件由 `*-devel` 包提供，静态归档缺失时镜像构建直接失败。
@@ -182,7 +182,7 @@ ghcr.io/<owner>/openeuler-nginx-test-env:24.03-lts-glibc2.38-x86_64
 `rc.yml` 与 `release.yml` 的 `publish` 作业使用 [test_report.py](scripts/test_report.py) 读取各组合的 TAP 日志与 `metadata.env`，校验全部 `ready` 组合齐全且无失败文件、无失败断言，然后生成 Release/RC 说明正文与各组合报告：
 
 - 说明正文包含版本与构建信息、下载与校验命令、测试方式（测试套件及 commit、测试环境镜像、被测对象、执行方式）、各组合的文件与断言统计、Actions 运行链接；
-- 每个组合生成一个 `REPORT.md`，与该组合的全部 `.tap`、`status.tsv`、`metadata.env` 一起打包为 `tests-report-nginx-<nginx版本>-openssl<OpenSSL版本>-glibc<glibc基线>-linux-<架构>.tar.gz`；压缩包顶层目录与压缩包同名（去掉 `.tar.gz`），不含 `./` 条目；
+- 每个组合生成一个 `REPORT.md`，与该组合的全部 `.tap`、`status.tsv`、`metadata.env` 一起打包为 `tests-report-nginx-<nginx版本>-openssl<OpenSSL版本>-glibc<glibc基线>-linux-<架构>.tar.gz`；压缩包顶层目录与压缩包同名（去掉 `.tar.gz`）；
 - 每个测试报告包生成同名 `.tar.gz.sha256` 校验文件；发布资产包含全部 `ready` 组合（当前 6 个）的二进制包及其 `.sha256`，以及对应的测试报告包及其 `.sha256`。
 
 ## 上游版本检测与 RC 构建
